@@ -11,9 +11,10 @@ imu_node:
     # How the board sits in the tray pocket: which printed board axis points
     # FORWARD on the robot, and which points LEFT (x, -x, y, -y, z, -z).
     # Check: tip the robot forward -> pitch goes positive; lean it right -> roll
-    # goes positive. If not, change these two.
-    forward_axis: x
-    left_axis: y
+    # goes positive. If not, change these two. Keep the quotes: YAML reads a bare
+    # y (or n) as true/false, and the node then refuses to start.
+    forward_axis: "x"
+    left_axis: "y"
 
     # Chip settings
     dlpf_cfg: 3                 # digital low-pass filter: 3 = ~44 Hz (cuts servo vibration)

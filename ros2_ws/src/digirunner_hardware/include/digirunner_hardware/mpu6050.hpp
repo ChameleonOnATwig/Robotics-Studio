@@ -34,7 +34,8 @@ public:
     fd_ = ::open(device.c_str(), O_RDWR);
     if (fd_ < 0 || ::ioctl(fd_, I2C_SLAVE, address) < 0) {
       const std::string msg = "can't open " + device + " (" + std::strerror(errno) +
-        "). Is I2C enabled (raspi-config nonint do_i2c 0) and this user in the i2c group?";
+        "). Is I2C enabled (dtparam=i2c_arm=on in /boot/firmware/config.txt) and this "
+        "user in the i2c group?";
       if (fd_ >= 0) {::close(fd_);}
       throw std::runtime_error(msg);
     }

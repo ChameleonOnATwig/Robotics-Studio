@@ -145,8 +145,9 @@ private:
       if (failures_) {RCLCPP_INFO(get_logger(), "IMU recovered after %d failed reads", failures_);}
       failures_ = 0;
     } catch (const std::exception & e) {
+      ++failures_;  // outside the log macro: the throttled macro skips its arguments
       RCLCPP_ERROR_THROTTLE(
-        get_logger(), *get_clock(), 1000, "IMU read failed (%d in a row): %s", ++failures_,
+        get_logger(), *get_clock(), 1000, "IMU read failed (%d in a row): %s", failures_,
         e.what());
       return;  // publish nothing rather than a stale reading
     }
