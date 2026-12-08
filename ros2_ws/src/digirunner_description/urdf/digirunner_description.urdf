@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="digirunner_description">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="0.0378582707420983 0.00168864433049695 0.0468738674278002"
+        rpy="0 0 0" />
+      <mass
+        value="0.739921234203911" />
+      <inertia
+        ixx="0.00119591747104464"
+        ixy="4.40190209682181E-07"
+        ixz="1.59548744401696E-06"
+        iyy="0.000611202995316077"
+        iyz="-3.15956953463897E-07"
+        izz="0.000974156593064678" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="left_hip_roll_link">
+    <inertial>
+      <origin
+        xyz="-0.055533446025793 -0.0387122757741147 0.046435348881585"
+        rpy="0 0 0" />
+      <mass
+        value="0.0569544484846301" />
+      <inertia
+        ixx="1.97574700968207E-05"
+        ixy="-9.8158643627648E-07"
+        ixz="2.78342462985152E-06"
+        iyy="1.20002359245731E-05"
+        iyz="1.91725796946115E-06"
+        izz="1.7167585466398E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_hip_roll_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_hip_roll_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_hip_roll_joint"
+    type="revolute">
+    <origin
+      xyz="-0.0045 0.0675 -0.0032477"
+      rpy="1.5708 0 2.112" />
+    <parent
+      link="base_link" />
+    <child
+      link="left_hip_roll_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="left_thigh_link">
+    <inertial>
+      <origin
+        xyz="-0.00636242002055747 0.0239378334718302 -0.0844736811684214"
+        rpy="0 0 0" />
+      <mass
+        value="0.070334459472529" />
+      <inertia
+        ixx="2.36606078298403E-05"
+        ixy="-5.15817103126877E-07"
+        ixz="1.74213868817019E-05"
+        iyy="4.40498421563502E-05"
+        iyz="1.58363037522273E-07"
+        izz="3.84896452053045E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_thigh_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_thigh_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_hip_pitch_joint"
+    type="revolute">
+    <origin
+      xyz="0 -0.036753 0"
+      rpy="-2.2201 0.87762 -0.77878" />
+    <parent
+      link="left_hip_roll_link" />
+    <child
+      link="left_thigh_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="left_shin_link">
+    <inertial>
+      <origin
+        xyz="-0.0811824257674453 0.0232460160287416 0.00513069989984472"
+        rpy="0 0 0" />
+      <mass
+        value="0.14852967224766" />
+      <inertia
+        ixx="5.74728752894205E-05"
+        ixy="-4.99959457377626E-07"
+        ixz="-1.19564700900188E-05"
+        iyy="8.81320675336656E-05"
+        iyz="2.19611623658538E-06"
+        izz="9.67732804393324E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_shin_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/left_shin_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0.039643 0 -0.078929"
+      rpy="3.1416 -1.3714 3.1416" />
+    <parent
+      link="left_thigh_link" />
+    <child
+      link="left_shin_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="right_hip_roll_link">
+    <inertial>
+      <origin
+        xyz="-0.016621796375328 -0.038712328651213 0.069824199083252"
+        rpy="0 0 0" />
+      <mass
+        value="0.0569540540565696" />
+      <inertia
+        ixx="1.97573732647813E-05"
+        ixy="-9.81559824492803E-07"
+        ixz="2.783395427239E-06"
+        iyy="1.20001607913582E-05"
+        iyz="1.91724427485686E-06"
+        izz="1.71674450250041E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_hip_roll_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_hip_roll_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_hip_roll_joint"
+    type="revolute">
+    <origin
+      xyz="-0.0045 -0.0675 -0.0032477"
+      rpy="1.5708 0 2.112" />
+    <parent
+      link="base_link" />
+    <child
+      link="right_hip_roll_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="right_thigh_link">
+    <inertial>
+      <origin
+        xyz="-0.00665617615021963 -0.0214609747853802 -0.0846212091125043"
+        rpy="0 0 0" />
+      <mass
+        value="0.0703344941958354" />
+      <inertia
+        ixx="2.36606149832032E-05"
+        ixy="-5.15813271520367E-07"
+        ixz="1.74213918430317E-05"
+        iyy="4.40498619227867E-05"
+        iyz="1.5836217259314E-07"
+        izz="3.84896694402519E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_thigh_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_thigh_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_hip_pitch_joint"
+    type="revolute">
+    <origin
+      xyz="0 -0.036753 0"
+      rpy="-2.2201 0.87762 -0.77878" />
+    <parent
+      link="right_hip_roll_link" />
+    <child
+      link="right_thigh_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+  <link
+    name="right_shin_link">
+    <inertial>
+      <origin
+        xyz="-0.0812688387845426 -0.022152793981792 0.00544784721139077"
+        rpy="0 0 0" />
+      <mass
+        value="0.148529672247684" />
+      <inertia
+        ixx="5.74728752894598E-05"
+        ixy="-4.99959457355115E-07"
+        ixz="-1.19564700900255E-05"
+        iyy="8.81320675336616E-05"
+        iyz="2.19611623660055E-06"
+        izz="9.67732804393948E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_shin_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.247058823529412 0.247058823529412 0.247058823529412 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://digirunner_description/meshes/right_shin_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_knee_joint"
+    type="revolute">
+    <origin
+      xyz="0.039643 0 -0.078929"
+      rpy="3.1416 -1.3714 3.1416" />
+    <parent
+      link="right_thigh_link" />
+    <child
+      link="right_shin_link" />
+    <axis
+      xyz="0 -1 0" />
+    <limit
+      lower="0"
+      upper="0"
+      effort="0"
+      velocity="0" />
+  </joint>
+</robot>
