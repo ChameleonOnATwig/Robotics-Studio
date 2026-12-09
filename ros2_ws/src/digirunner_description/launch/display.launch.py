@@ -8,6 +8,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
     share = get_package_share_directory('digirunner_description')
     urdf_path = os.path.join(share, 'urdf', 'digirunner_description.urdf')
+    rviz_config = os.path.join(share, 'rviz', 'display.rviz')
     with open(urdf_path, 'r') as f:
         robot_description = f.read()
 
@@ -24,5 +25,7 @@ def generate_launch_description():
         Node(
             package='rviz2',
             executable='rviz2',
+            arguments=['-d', rviz_config],
+            additional_env={'QT_QPA_PLATFORM': 'xcb'},
         ),
     ])
