@@ -1,5 +1,6 @@
 import os
 
+import xacro
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import Node
@@ -7,10 +8,9 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     share = get_package_share_directory('digirunner_description')
-    urdf_path = os.path.join(share, 'urdf', 'digirunner_description.urdf')
+    xacro_path = os.path.join(share, 'urdf', 'digirunner.urdf.xacro')
     rviz_config = os.path.join(share, 'rviz', 'display.rviz')
-    with open(urdf_path, 'r') as f:
-        robot_description = f.read()
+    robot_description = xacro.process_file(xacro_path).toxml()
 
     return LaunchDescription([
         Node(
