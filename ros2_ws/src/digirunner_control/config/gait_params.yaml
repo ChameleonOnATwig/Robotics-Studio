@@ -1,0 +1,40 @@
+# Parameters for classical_controller (digirunner_control), #15. Run with:
+#   ros2 run digirunner_control classical_controller --ros-args --params-file \
+#     <ws>/install/digirunner_control/share/digirunner_control/config/gait_params.yaml
+# Angles are radians from each servo's calibrated zero (set in servos.yaml). Use 0.0, not 0:
+# these lists are float arrays.
+classical_controller:
+  ros__parameters:
+    # Same names and order as the servo driver's servos.yaml (joint_commands follow this order).
+    joints: [l_hip_yaw, l_hip_pitch, l_calf, r_hip_yaw, r_hip_pitch, r_calf]
+    rate_hz: 50.0
+
+    # Standing pose, and how gently to get there.
+    stand_pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    stand_up_time: 2.0        # s, from the measured pose to stand_pose at startup
+    return_time: 1.5          # s, back to stand_pose after a walk ends or is cancelled
+    max_speed: 2.0            # rad/s, per joint, never exceeded
+    joint_states_timeout: 0.5 # s without joint_states while walking -> stop the walk
+
+    # +1.0 or -1.0 per joint: flip one if that joint moves the wrong way in the gait.
+    # Check after recalibrating: hip pitch + should swing the foot forward.
+    gait_direction: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+
+    # Joint-space sine gait (see gait.hpp). Start slow; the PyBullet sim's best was
+    # frequency 1.59, swing 0.136, lift_hip 0.042, lift_calf 0.001, lift_phase 0.717,
+    # sway 0.039, sway_phase -1.254.
+    gait:
+      frequency: 1.0          # Hz; one cycle = two steps
+      swing: 0.12             # rad, hip pitch and calf swing
+      lift_hip: 0.04          # rad, extra hip pitch while the foot swings
+      lift_calf: 0.0
+      lift_phase: 0.7         # rad, when in the cycle the lift happens
+      lift_power: 1.0         # > 1 makes the lift shorter and sharper
+      sway: 0.03              # rad, side-to-side weight shift (both legs together)
+      sway_phase: -1.25
+    ramp_cycles: 1.0          # cycles to grow from no motion to full gait
+
+    # IMU balance correction, rad per rad of tilt. Off (0.0) for the first open-loop tests.
+    balance:
+      kp: 0.0
+      kd: 0.0
