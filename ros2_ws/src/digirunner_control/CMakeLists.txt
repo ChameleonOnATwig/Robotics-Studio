@@ -14,7 +14,8 @@ find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(digirunner_interfaces REQUIRED)
 
-# classical_controller (#15): joint_states + imu/data in, joint_commands out, /walk action
+# classical_controller (#15, #16): joint_states + imu/data in, joint_commands out, /walk action,
+# fall detection
 add_executable(classical_controller src/classical_controller.cpp)
 target_include_directories(classical_controller PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
@@ -24,6 +25,7 @@ target_link_libraries(classical_controller
   rclcpp_action::rclcpp_action
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS}
+  ${std_srvs_TARGETS}
   ${digirunner_interfaces_TARGETS})
 
 install(TARGETS classical_controller DESTINATION lib/${PROJECT_NAME})

@@ -1,12 +1,16 @@
 // Copyright 2026 Digi-Runner team. MIT License.
 //
-// classical_controller (#15): the hand-written controller in the controller slot.
+// classical_controller (#15, #16): the hand-written controller in the controller slot.
 //   in:     joint_states (sensor_msgs/JointState, rad, matched by joint name)
-//           imu/data     (sensor_msgs/Imu, used for balance correction if the gains are set)
+//           imu/data     (sensor_msgs/Imu: fall detection, and balance if the gains are set)
 //   out:    joint_commands (std_msgs/Float64MultiArray, rad, in `joints` order), 50 Hz
-//           robot_mode     (std_msgs/String): waiting, standing_up, standing, walking, returning
+//           robot_mode     (std_msgs/String): waiting, standing_up, standing, walking,
+//                          returning, fallen
 //   action: walk (digirunner_interfaces/action/Walk): walk `steps` steps, with current_step
 //           feedback. Cancel = ease back to standing.
+//   fall (#16): pitch or roll past fall.tilt_limit_deg for fall.hold_time aborts the walk,
+//           stops all commands and calls servos/set_torque(false). It stays limp until a
+//           person calls ~/reset (std_srvs/Trigger), which turns torque on and stands up again.
 // Subscription callbacks only store the latest message; one timer does all the work and
 // nothing blocks. It never commands a jump: it starts from the measured pose, eases between
 // poses, and limits every joint to max_speed.
@@ -19,6 +23,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "digirunner_control/gait.hpp"
@@ -29,14 +34,18 @@
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "std_msgs/msg/string.hpp"
+#include "std_srvs/srv/set_bool.hpp"
+#include "std_srvs/srv/trigger.hpp"
 
 namespace digirunner_control
 {
 
 using Walk = digirunner_interfaces::action::Walk;
 using GoalHandle = rclcpp_action::ServerGoalHandle<Walk>;
+using SetBool = std_srvs::srv::SetBool;
+using Trigger = std_srvs::srv::Trigger;
 using Clock = std::chrono::steady_clock;
-enum class Mode {kWaiting, kStandingUp, kStanding, kWalking, kReturning};
+enum class Mode {kWaiting, kStandingUp, kStanding, kWalking, kReturning, kFallen};
 
 static const char * mode_name(Mode m)
 {
@@ -45,7 +54,8 @@ static const char * mode_name(Mode m)
     case Mode::kStandingUp: return "standing_up";
     case Mode::kStanding: return "standing";
     case Mode::kWalking: return "walking";
-    default: return "returning";
+    case Mode::kReturning: return "returning";
+    default: return "fallen";
   }
 }
 
@@ -75,16 +85,21 @@ public:
     gait_.sway_phase = declare_parameter<double>("gait.sway_phase", gait_.sway_phase);
     kp_ = declare_parameter<double>("balance.kp", 0.0);
     kd_ = declare_parameter<double>("balance.kd", 0.0);
+    tilt_limit_ = declare_parameter<double>("fall.tilt_limit_deg", 30.0) * kPi / 180.0;
+    hold_time_ = declare_parameter<double>("fall.hold_time", 0.1);
+    require_imu_ = declare_parameter<bool>("fall.require_imu", true);
+    imu_timeout_ = declare_parameter<double>("imu_timeout", 0.2);
 
     if (names_.size() != 6 || std::set<std::string>(names_.begin(), names_.end()).size() != 6) {
       throw std::invalid_argument("joints must list 6 different joint names");
     }
     if (rate_hz <= 0 || max_speed_ <= 0 || gait_.frequency <= 0 || ramp_cycles_ < 0 ||
-      gait_.lift_power <= 0 || state_timeout_ <= 0)
+      gait_.lift_power <= 0 || state_timeout_ <= 0 || tilt_limit_ <= 0 || hold_time_ < 0 ||
+      imu_timeout_ <= 0)
     {
       throw std::invalid_argument(
-              "need rate_hz, max_speed, gait.frequency, gait.lift_power and "
-              "joint_states_timeout > 0, and ramp_cycles >= 0");
+              "need rate_hz, max_speed, gait.frequency, gait.lift_power, joint_states_timeout, "
+              "fall.tilt_limit_deg and imu_timeout > 0, and ramp_cycles, fall.hold_time >= 0");
     }
     dt_ = 1.0 / rate_hz;
 
@@ -106,6 +121,10 @@ public:
       },
       [](std::shared_ptr<GoalHandle>) {return rclcpp_action::CancelResponse::ACCEPT;},
       [this](std::shared_ptr<GoalHandle> g) {on_accepted(g);});
+    torque_ = create_client<SetBool>("servos/set_torque");
+    reset_srv_ = create_service<Trigger>(
+      "~/reset", [this](const std::shared_ptr<Trigger::Request>,
+      std::shared_ptr<Trigger::Response> res) {on_reset(*res);});
     timer_ = create_wall_timer(std::chrono::duration<double>(dt_), [this] {tick();});
     publish_mode();
     RCLCPP_INFO(get_logger(), "waiting for joint_states (%s, ...)", names_[0].c_str());
@@ -158,6 +177,8 @@ private:
       why = "not standing still yet";
     } else if (!state_fresh()) {
       why = "no recent joint_states";
+    } else if (require_imu_ && !tilt()) {
+      why = "no recent imu/data (fall detection needs it, or set fall.require_imu: false)";
     }
     if (why) {
       RCLCPP_WARN(get_logger(), "walk goal rejected: %s", why);
@@ -177,6 +198,98 @@ private:
 
   // ---- the 50 Hz loop ----
   bool state_fresh() const {return measured_ && since(state_time_) < state_timeout_;}
+
+  // {roll, pitch} in rad from a recent imu/data, or nothing if the IMU is silent.
+  std::optional<std::pair<double, double>> tilt() const
+  {
+    if (!imu_ || since(imu_time_) > imu_timeout_) {return std::nullopt;}
+    const auto & q = imu_->orientation;
+    return std::make_pair(
+      std::atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)),
+      std::asin(std::clamp(2 * (q.w * q.y - q.z * q.x), -1.0, 1.0)));
+  }
+
+  bool tilted(const std::pair<double, double> & t) const
+  {
+    return std::abs(t.first) > tilt_limit_ || std::abs(t.second) > tilt_limit_;
+  }
+
+  // #16: true (and the robot is now limp) if it has been tilted past the limit for hold_time.
+  bool check_fall()
+  {
+    const auto t = tilt();
+    if (!t || !tilted(*t)) {
+      over_since_.reset();
+      return false;
+    }
+    if (!over_since_) {over_since_ = Clock::now();}
+    if (since(*over_since_) < hold_time_) {return false;}
+    RCLCPP_ERROR(
+      get_logger(), "FALL: pitch %.1f deg, roll %.1f deg (limit %.0f): stopping and going limp",
+      t->second * 180 / kPi, t->first * 180 / kPi, tilt_limit_ * 180 / kPi);
+    if (goal_) {
+      goal_->abort(result());
+      goal_.reset();
+    }
+    over_since_.reset();
+    torque_off_sent_ = false;
+    enter(Mode::kFallen);
+    fallen_tick();
+    return true;
+  }
+
+  // While fallen: no joint_commands, and make sure servos/set_torque(false) gets through.
+  void fallen_tick()
+  {
+    if (!torque_off_sent_) {
+      if (torque_->service_is_ready()) {
+        auto req = std::make_shared<SetBool::Request>();
+        req->data = false;
+        torque_off_sent_ = true;
+        torque_->async_send_request(
+          req, [this](rclcpp::Client<SetBool>::SharedFuture f) {
+            if (f.get()->success) {
+              RCLCPP_WARN(get_logger(), "torque off: robot is limp; call ~/reset to stand again");
+            } else {
+              RCLCPP_ERROR(get_logger(), "set_torque(false) failed: %s", f.get()->message.c_str());
+              torque_off_sent_ = false;  // try again next tick
+            }
+          });
+      } else {
+        RCLCPP_ERROR_THROTTLE(
+          get_logger(), *get_clock(), 1000, "servos/set_torque not available; retrying");
+      }
+    }
+    if (since(mode_time_) > 1.0) {publish_mode();}
+  }
+
+  // ~/reset: only a person brings the robot back after a fall (no automatic re-enable).
+  void on_reset(Trigger::Response & res)
+  {
+    const auto t = tilt();
+    if (mode_ != Mode::kFallen) {
+      res.message = "not fallen";
+    } else if (t && tilted(*t)) {
+      res.message = "still tilted: stand the robot upright first";
+    } else if (!torque_->service_is_ready()) {
+      res.message = "servos/set_torque is not available";
+    } else {
+      auto req = std::make_shared<SetBool::Request>();
+      req->data = true;
+      torque_->async_send_request(
+        req, [this](rclcpp::Client<SetBool>::SharedFuture f) {
+          if (f.get()->success && mode_ == Mode::kFallen) {
+            RCLCPP_INFO(get_logger(), "torque on after reset: standing up from the current pose");
+            enter(Mode::kWaiting);
+          } else {
+            RCLCPP_ERROR(get_logger(), "reset: set_torque(true) failed, still fallen");
+          }
+        });
+      res.success = true;
+      res.message = "turning torque on, then standing up from the current pose";
+    }
+    RCLCPP_INFO(get_logger(), "reset requested: %s", res.message.c_str());
+  }
 
   std::shared_ptr<Walk::Result> result() const
   {
@@ -218,12 +331,9 @@ private:
     const double amp = ramp_cycles_ > 0 ? std::min(1.0, t * gait_.frequency / ramp_cycles_) : 1;
     const Joints off = gait_offsets(gait_, t);
     double dp = 0, dr = 0;  // balance: lean forward -> feet forward; lean right -> feet right
-    if ((kp_ != 0 || kd_ != 0) && imu_ && since(imu_time_) < 0.2) {
-      const auto & q = imu_->orientation;
-      const double roll = std::atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y));
-      const double pitch = std::asin(std::clamp(2 * (q.w * q.y - q.z * q.x), -1.0, 1.0));
-      dp = kp_ * pitch + kd_ * imu_->angular_velocity.y;
-      dr = -(kp_ * roll + kd_ * imu_->angular_velocity.x);
+    if (const auto t = tilt(); t && (kp_ != 0 || kd_ != 0)) {
+      dp = kp_ * t->second + kd_ * imu_->angular_velocity.y;
+      dr = -(kp_ * t->first + kd_ * imu_->angular_velocity.x);
     }
     const Joints extra{dr, dp, dp, dr, dp, dp};
     Joints target{};
@@ -247,6 +357,11 @@ private:
 
   void tick()
   {
+    if (mode_ == Mode::kFallen) {
+      fallen_tick();
+      return;
+    }
+    if (mode_ != Mode::kWaiting && check_fall()) {return;}
     if (mode_ == Mode::kWaiting) {
       if (!state_fresh()) {return;}  // never command before knowing where the joints are
       cmd_ = *measured_;
@@ -265,6 +380,9 @@ private:
           end_walk("canceled");
         } else if (!state_fresh()) {
           RCLCPP_ERROR(get_logger(), "joint_states stopped while walking");
+          end_walk("aborted");
+        } else if (require_imu_ && !tilt()) {
+          RCLCPP_ERROR(get_logger(), "imu/data stopped while walking: can't detect falls");
           end_walk("aborted");
         } else if (steps_done(gait_, since(t_mode_)) >= goal_steps_) {
           send_feedback();  // the last step's feedback goes out before the result
@@ -305,6 +423,9 @@ private:
   GaitParams gait_;
   double dt_ = 0.02, stand_up_time_ = 2, return_time_ = 1.5, max_speed_ = 2, ramp_cycles_ = 1;
   double state_timeout_ = 0.5, kp_ = 0, kd_ = 0;
+  double tilt_limit_ = 0.52, hold_time_ = 0.1, imu_timeout_ = 0.2;
+  bool require_imu_ = true, torque_off_sent_ = false;
+  std::optional<Clock::time_point> over_since_;
   Mode mode_ = Mode::kWaiting;
   std::shared_ptr<GoalHandle> goal_;
   int goal_steps_ = 0, feedback_step_ = 0;
@@ -313,6 +434,8 @@ private:
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr cmd_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr mode_pub_;
   rclcpp_action::Server<Walk>::SharedPtr walk_server_;
+  rclcpp::Client<SetBool>::SharedPtr torque_;
+  rclcpp::Service<Trigger>::SharedPtr reset_srv_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

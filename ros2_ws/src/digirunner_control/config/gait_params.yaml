@@ -1,4 +1,4 @@
-# Parameters for classical_controller (digirunner_control), #15. Run with:
+# Parameters for classical_controller (digirunner_control), #15 and #16. Run with:
 #   ros2 run digirunner_control classical_controller --ros-args --params-file \
 #     <ws>/install/digirunner_control/share/digirunner_control/config/gait_params.yaml
 # Angles are radians from each servo's calibrated zero (set in servos.yaml). Use 0.0, not 0:
@@ -38,3 +38,13 @@ classical_controller:
     balance:
       kp: 0.0
       kd: 0.0
+
+    # Fall detection (#16): tilted past the limit for hold_time -> abort the walk, stop
+    # commanding and turn servo torque off. It stays limp until a person runs:
+    #   ros2 service call /classical_controller/reset std_srvs/srv/Trigger
+    # Tune tilt_limit_deg from recorded bags so normal walking sway never triggers it.
+    fall:
+      tilt_limit_deg: 30.0
+      hold_time: 0.1          # s the tilt must last (ignores short spikes)
+      require_imu: true       # refuse to walk without imu/data; false only for bench tests
+    imu_timeout: 0.2          # s; older imu/data counts as missing
