@@ -4,8 +4,10 @@
 //   joint_commands (std_msgs/Float64MultiArray, rad, joint order from servos.yaml) -> servos
 //   joint_states   (sensor_msgs/JointState, rad) <- servo positions
 //   servos/set_torque (std_srvs/SetBool): torque on (hold) / off (limp) on all six
-// Raw units <-> radians happens here and nowhere else: rad = direction * (raw - zero) * 0.24 deg.
-// Every command is clamped to [min, max]. Fixed bus schedule per tick: write all six, then read
+// Config: digirunner_bringup/config/servos.yaml, shared with the URDF (joint names, limits).
+// Raw units <-> radians happens here and nowhere else: servo angle (rad, from the 120 deg
+// centre = raw 500) = direction * joint angle + offset. Commands are clamped to the joint's
+// [lower, upper] and to the servo's 0-240 deg. Fixed bus schedule per tick: write all six, then read
 // `reads_per_tick` positions round-robin, so writes and reads never collide.
 
 #include <algorithm>
@@ -27,6 +29,7 @@ namespace digirunner_hardware
 
 using Ints = std::vector<int64_t>;
 constexpr double kRadPerUnit = 0.24 * M_PI / 180.0;  // 1000 units = 240 deg
+constexpr long kCenter = 500;                         // raw units at the 120 deg centre
 
 class ServoDriverNode : public rclcpp::Node
 {
@@ -35,25 +38,22 @@ public:
   : Node("servo_driver_node")
   {
     names_ = declare_parameter<std::vector<std::string>>("joints", {});
-    ids_ = declare_parameter<Ints>("ids", Ints{});
-    zero_ = declare_parameter<Ints>("zero", Ints{});
-    dir_ = declare_parameter<Ints>("direction", Ints{});
-    min_ = declare_parameter<Ints>("min", Ints{});
-    max_ = declare_parameter<Ints>("max", Ints{});
-    const auto n = ids_.size();
-    if (n == 0 || names_.size() != n || zero_.size() != n || dir_.size() != n ||
-      min_.size() != n || max_.size() != n)
-    {
+    const auto n = names_.size();
+    if (n == 0) {
       throw std::invalid_argument(
-              "joints, ids, zero, direction, min and max must be non-empty and the same length "
-              "(load config/servos.yaml with --params-file)");
+              "no joints: load digirunner_bringup/config/servos.yaml with --params-file");
     }
-    for (std::size_t i = 0; i < n; ++i) {
-      if (std::abs(dir_[i]) != 1 || min_[i] > zero_[i] || zero_[i] > max_[i] || min_[i] < 0 ||
-        max_[i] > 1000)
+    for (const auto & name : names_) {  // one block per joint: id, direction, offset, limits
+      ids_.push_back(declare_parameter<int>(name + ".id", 0));
+      dir_.push_back(declare_parameter<int>(name + ".direction", 1));
+      offset_.push_back(declare_parameter<double>(name + ".offset", 0.0));
+      lower_.push_back(declare_parameter<double>(name + ".lower", 0.0));
+      upper_.push_back(declare_parameter<double>(name + ".upper", 0.0));
+      if (ids_.back() < 1 || ids_.back() > 253 || std::abs(dir_.back()) != 1 ||
+        lower_.back() >= upper_.back())
       {
         throw std::invalid_argument(
-                names_[i] + ": need direction +/-1 and 0 <= min <= zero <= max <= 1000");
+                name + ": need id 1-253, direction +/-1 and lower < upper (servos.yaml)");
       }
     }
     const double rate_hz = declare_parameter<double>("rate_hz", 50.0);
@@ -107,9 +107,10 @@ private:
     if (!torque_) {return;}  // a move would turn torque back on
     std::vector<int> raw(rad.size());
     for (std::size_t i = 0; i < rad.size(); ++i) {
-      const long r = zero_[i] + std::lround(dir_[i] * rad[i] / kRadPerUnit);
-      raw[i] = static_cast<int>(std::clamp<long>(r, min_[i], max_[i]));
-      if (raw[i] != r) {
+      const double q = std::clamp(rad[i], lower_[i], upper_[i]);
+      const long r = kCenter + std::lround((dir_[i] * q + offset_[i]) / kRadPerUnit);
+      raw[i] = static_cast<int>(std::clamp<long>(r, 0, 1000));
+      if (q != rad[i] || raw[i] != r) {
         RCLCPP_WARN_THROTTLE(
           get_logger(), *get_clock(), 1000, "%s clamped to its limit", names_[i].c_str());
       }
@@ -120,7 +121,7 @@ private:
   bool read(std::size_t i)
   {
     const auto p = bus_->position(ids_[i]);
-    if (p) {pos_[i] = dir_[i] * (*p - zero_[i]) * kRadPerUnit;}
+    if (p) {pos_[i] = dir_[i] * ((*p - kCenter) * kRadPerUnit - offset_[i]);}
     return p.has_value();
   }
 
@@ -145,7 +146,9 @@ private:
   }
 
   std::vector<std::string> names_;
-  Ints ids_, zero_, dir_, min_, max_;
+  Ints ids_;
+  std::vector<int> dir_;
+  std::vector<double> offset_, lower_, upper_;
   std::unique_ptr<BusServo> bus_;
   std::vector<double> pos_;
   std::optional<std::vector<int>> cmd_;
