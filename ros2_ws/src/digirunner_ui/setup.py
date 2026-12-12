@@ -15,7 +15,7 @@ setup(
     zip_safe=True,
     maintainer='twig',
     maintainer_email='mas2660@columbia.edu',
-    description='TODO: Package description',
+    description='Touchscreen face and Start/Stop button for the /walk action',
     license='MIT',
     extras_require={
         'test': [
@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'screen_ui_node = digirunner_ui.screen_ui_node:main',
         ],
     },
 )
