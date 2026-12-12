@@ -37,7 +37,7 @@ public:
   ServoDriverNode()
   : Node("servo_driver_node")
   {
-    names_ = declare_parameter<std::vector<std::string>>("joints", {});
+    names_ = declare_parameter<std::vector<std::string>>("joints", std::vector<std::string>{});
     const auto n = names_.size();
     if (n == 0) {
       throw std::invalid_argument(

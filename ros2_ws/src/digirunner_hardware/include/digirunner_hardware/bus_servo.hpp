@@ -74,7 +74,7 @@ public:
     const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms_);
     std::vector<std::uint8_t> b;
-    for (;;) {
+    for (;; ) {
       while (b.size() >= 2 && (b[0] != 0x55 || b[1] != 0x55)) {b.erase(b.begin());}
       if (b.size() >= 4 && (b[3] < 3 || b[3] > 10)) {b.erase(b.begin()); continue;}  // bad len
       if (b.size() >= 4 && b.size() >= b[3] + 3u) {
