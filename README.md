@@ -45,3 +45,20 @@ rosdep install --from-paths src/digirunner_interfaces src/digirunner_description
 colcon build --symlink-install --packages-select digirunner_interfaces digirunner_description digirunner_bringup
 source install/setup.bash
 ```
+
+## Recording tests
+**Record a bag for every hardware test**, and name it after the issue it tests. When something goes wrong, the bag shows exactly what happened instead of guessing.
+
+On the Pi, from the repo root (with ROS sourced):
+```bash
+scripts/rec.sh issue15-first-steps      # Ctrl+C to stop
+```
+This records `/imu/data`, `/joint_states`, `/joint_commands`, `/servos/status` and `/robot_mode` into `~/bags/<date>_<time>_<name>`. Extra topics go after the name (`scripts/rec.sh issue16 /tf`). Bags live in `~/bags`, outside the repo and `ros2_ws`, so git and colcon never see them.
+
+Copy them to a laptop to look at them:
+```bash
+rsync -av <user>@<pi-host>:~/bags/ ~/bags/
+ros2 bag info ~/bags/<bag-name>              # topics, message counts, duration
+sudo apt install ros-jazzy-plotjuggler-ros   # once, for plotting
+ros2 run plotjuggler plotjuggler             # File > Load Data > the bag's .mcap file
+```
