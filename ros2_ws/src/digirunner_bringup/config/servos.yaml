@@ -1,0 +1,58 @@
+# Servo bus config + joint calibration. Single source of truth for joint limits:
+# run digirunner_description/scripts/apply_servo_limits.py after editing.
+# Units: radians, N·m, rad/s. offset/direction applied only in servo_driver_node.
+servo_driver_node:
+  ros__parameters:
+    port: /dev/ttyUSB0        # TODO: confirm BusLinker V2.5 device
+    baud: 115200
+    joints: [left_hip_yaw_joint, left_hip_pitch_joint, left_knee_joint,
+             right_hip_yaw_joint, right_hip_pitch_joint, right_knee_joint]
+
+    left_hip_yaw_joint:
+      id: 1                   # TODO: real servo IDs
+      direction: 1
+      offset: 0.0
+      lower: -0.35
+      upper: 0.35
+      effort: 3.4
+      velocity: 5.0
+    left_hip_pitch_joint:
+      id: 2
+      direction: 1
+      offset: 0.0
+      lower: -2.0
+      upper: 0.9
+      effort: 3.4
+      velocity: 5.0
+    left_knee_joint:
+      id: 3
+      direction: 1
+      offset: 0.0
+      lower: -2.0
+      upper: 2.0
+      effort: 3.4
+      velocity: 5.0
+    right_hip_yaw_joint:
+      id: 4
+      direction: 1
+      offset: 0.0
+      lower: -0.35
+      upper: 0.35
+      effort: 3.4
+      velocity: 5.0
+    right_hip_pitch_joint:
+      id: 5
+      direction: 1
+      offset: 0.0
+      lower: -2.0
+      upper: 0.9
+      effort: 3.4
+      velocity: 5.0
+    right_knee_joint:
+      id: 6
+      direction: 1
+      offset: 0.0
+      lower: -2.0
+      upper: 2.0
+      effort: 3.4
+      velocity: 5.0
