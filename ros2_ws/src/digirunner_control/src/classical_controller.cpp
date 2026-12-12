@@ -55,10 +55,15 @@ public:
   ClassicalController()
   : Node("classical_controller")
   {
+    // URDF joint names (digirunner_description) and axis signs: see gait_params.yaml.
     names_ = declare_parameter<std::vector<std::string>>(
-      "joints", {"l_hip_yaw", "l_hip_pitch", "l_calf", "r_hip_yaw", "r_hip_pitch", "r_calf"});
+      "joints", {"left_hip_yaw_joint", "left_hip_pitch_joint", "left_knee_joint",
+        "right_hip_yaw_joint", "right_hip_pitch_joint", "right_knee_joint"});
     stand_ = six("stand_pose", 0.0);
-    dir_ = six("gait_direction", 1.0);
+    const auto dir = declare_parameter<std::vector<double>>(
+      "gait_direction", {1.0, -1.0, 1.0, 1.0, -1.0, 1.0});
+    if (dir.size() != 6) {throw std::invalid_argument("gait_direction must have 6 values");}
+    std::copy(dir.begin(), dir.end(), dir_.begin());
     const double rate_hz = declare_parameter<double>("rate_hz", 50.0);
     stand_up_time_ = declare_parameter<double>("stand_up_time", 2.0);
     return_time_ = declare_parameter<double>("return_time", 1.5);

@@ -5,8 +5,11 @@
 # these lists are float arrays.
 classical_controller:
   ros__parameters:
-    # Same names and order as the servo driver's servos.yaml (joint_commands follow this order).
-    joints: [l_hip_yaw, l_hip_pitch, l_calf, r_hip_yaw, r_hip_pitch, r_calf]
+    # The URDF's joint names (digirunner_description), in this role order: side swing, hip
+    # pitch, knee, left then right. joint_commands follow this order; the servo driver's
+    # servos.yaml must use the same names so robot_state_publisher and RViz match.
+    joints: [left_hip_yaw_joint, left_hip_pitch_joint, left_knee_joint,
+             right_hip_yaw_joint, right_hip_pitch_joint, right_knee_joint]
     rate_hz: 50.0
 
     # Standing pose, and how gently to get there.
@@ -16,9 +19,11 @@ classical_controller:
     max_speed: 2.0            # rad/s, per joint, never exceeded
     joint_states_timeout: 0.5 # s without joint_states while walking -> stop the walk
 
-    # +1.0 or -1.0 per joint: flip one if that joint moves the wrong way in the gait.
-    # Check after recalibrating: hip pitch + should swing the foot forward.
-    gait_direction: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    # +1.0 or -1.0 per joint, mapping the gait onto the URDF's joint axes. In the URDF, hip
+    # pitch and knee both turn about +Y: hip pitch + swings the foot BACK, and the shin stays
+    # vertical when knee = -hip pitch. Hence -1 on hip pitch and +1 on the knee. Keep these
+    # as long as the servo driver's directions match the URDF (they must, for RViz).
+    gait_direction: [1.0, -1.0, 1.0, 1.0, -1.0, 1.0]
 
     # Joint-space sine gait (see gait.hpp). Start slow; the PyBullet sim's best was
     # frequency 1.59, swing 0.136, lift_hip 0.042, lift_calf 0.001, lift_phase 0.717,
