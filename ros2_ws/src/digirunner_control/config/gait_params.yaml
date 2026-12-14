@@ -1,0 +1,55 @@
+# Parameters for classical_controller (digirunner_control), #15 and #16. Run with:
+#   ros2 run digirunner_control classical_controller --ros-args --params-file \
+#     <ws>/install/digirunner_control/share/digirunner_control/config/gait_params.yaml
+# Angles are radians from each servo's calibrated zero (set in servos.yaml). Use 0.0, not 0:
+# these lists are float arrays.
+classical_controller:
+  ros__parameters:
+    # The URDF's joint names (digirunner_description), in this role order: side swing, hip
+    # pitch, knee, left then right. joint_commands follow this order; the servo driver's
+    # servos.yaml must use the same names so robot_state_publisher and RViz match.
+    joints: [left_hip_yaw_joint, left_hip_pitch_joint, left_knee_joint,
+             right_hip_yaw_joint, right_hip_pitch_joint, right_knee_joint]
+    rate_hz: 50.0
+
+    # Standing pose, and how gently to get there.
+    stand_pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    stand_up_time: 2.0        # s, from the measured pose to stand_pose at startup
+    return_time: 1.5          # s, back to stand_pose after a walk ends or is cancelled
+    max_speed: 2.0            # rad/s, per joint, never exceeded
+    joint_states_timeout: 0.5 # s without joint_states while walking -> stop the walk
+
+    # +1.0 or -1.0 per joint, mapping the gait onto the URDF's joint axes. In the URDF, hip
+    # pitch and knee both turn about +Y: hip pitch + swings the foot BACK, and the shin stays
+    # vertical when knee = -hip pitch. Hence -1 on hip pitch and +1 on the knee. Keep these
+    # as long as the servo driver's directions match the URDF (they must, for RViz).
+    gait_direction: [1.0, -1.0, 1.0, 1.0, -1.0, 1.0]
+
+    # Joint-space sine gait (see gait.hpp). Start slow; the PyBullet sim's best was
+    # frequency 1.59, swing 0.136, lift_hip 0.042, lift_calf 0.001, lift_phase 0.717,
+    # sway 0.039, sway_phase -1.254.
+    gait:
+      frequency: 1.0          # Hz; one cycle = two steps
+      swing: 0.12             # rad, hip pitch and calf swing
+      lift_hip: 0.04          # rad, extra hip pitch while the foot swings
+      lift_calf: 0.0
+      lift_phase: 0.7         # rad, when in the cycle the lift happens
+      lift_power: 1.0         # > 1 makes the lift shorter and sharper
+      sway: 0.03              # rad, side-to-side weight shift (both legs together)
+      sway_phase: -1.25
+    ramp_cycles: 1.0          # cycles to grow from no motion to full gait
+
+    # IMU balance correction, rad per rad of tilt. Off (0.0) for the first open-loop tests.
+    balance:
+      kp: 0.0
+      kd: 0.0
+
+    # Fall detection (#16): tilted past the limit for hold_time -> abort the walk, stop
+    # commanding and turn servo torque off. It stays limp until a person runs:
+    #   ros2 service call /classical_controller/reset std_srvs/srv/Trigger
+    # Tune tilt_limit_deg from recorded bags so normal walking sway never triggers it.
+    fall:
+      tilt_limit_deg: 30.0
+      hold_time: 0.1          # s the tilt must last (ignores short spikes)
+      require_imu: true       # refuse to walk without imu/data; false only for bench tests
+    imu_timeout: 0.2          # s; older imu/data counts as missing
