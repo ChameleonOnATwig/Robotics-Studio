@@ -11,6 +11,7 @@ two cases on the real robot can be compared:
     digirunner_battery.xml  battery on the back
 Frames: X forward, Y left, Z up. Units: m, kg, rad, N*m.
 """
+import functools
 import pathlib
 import xml.etree.ElementTree as ET
 
@@ -26,14 +27,21 @@ BASE_MASS_WITH_BATTERY = 0.742      # kg, base_link in the URDF (includes the ba
 SERVO_TORQUE = 1.5                  # N*m, LX-16A stall ~17 kg*cm at 7.4 V; more at 11 V, keep conservative
 SERVO_KP, SERVO_KV = 8.0, 0.15      # position servo stiffness (N*m/rad) and damping (N*m*s/rad)
 FLOOR_FRICTION = "0.9 0.005 0.0001" # sliding, torsional, rolling
-# Calibration (2026-12-14): the STEP-based masses put the centre of mass too far forward. Moving
-# base_link's centre of mass 7 cm back makes the model behave like the real robot when standing:
-# legs straight -> falls backward; crouch 16-20 -> falls backward; crouch 22+ -> stands
-# (real: falls back up to 22, stands at 24, balanced at 28 with the battery on the back).
-BASE_COM_SHIFT_X = -0.07           # m
+# Calibration: fitted to the real robot's tests (2026-12-14) by calibrate.py; see README for how
+# well it matches. The STEP-based masses put the centre of mass too far forward.
+CAL = {
+    "com_x": -0.0575,     # m, base_link centre of mass moved back from the STEP estimate
+    "com_z": -0.02,       # m, ... and down
+    "sole_radius": None,  # flat sole (domed soles, radius 4-14 cm, could not stand)
+    "kp": 2.0,            # N*m/rad, soft: the real servos give under load
+    "friction": 0.35,     # foot-floor sliding friction (smooth floor: the robot shuffles)
+}
+SOLE_HALF_WIDTH = 0.03    # m, the sole is a 60 mm round pad
+SOLE_BOTTOM_Z = -0.0968   # m, lowest point of the sole in the calf frame
 
 
-def convert_urdf():
+@functools.lru_cache(maxsize=1)
+def convert_urdf_text():
     """URDF -> MJCF text with MuJoCo's own importer (visual meshes kept, no collisions)."""
     src = (HERE / "digirunner.urdf").read_text()
     head = '<robot name="bmo_junior">'
@@ -51,11 +59,13 @@ def convert_urdf():
         out.unlink()
     finally:
         tmp.unlink()
-    return ET.fromstring(text)
+    return text
 
 
-def build(battery_on):
-    root = convert_urdf()
+def make_xml(battery_on, cal=None):
+    """The MJCF text for one variant. cal: calibration values (default CAL)."""
+    cal = {**CAL, **(cal or {})}
+    root = ET.fromstring(convert_urdf_text())
     root.set("model", "digirunner" + ("_battery" if battery_on else ""))
     comp = root.find("compiler")
     comp.set("meshdir", "meshes")
@@ -86,7 +96,8 @@ def build(battery_on):
     mb = BATTERY_MASS
     m1 = m0 - mb
     c1 = [(m0 * c0[k] - mb * BATTERY_POS[k]) / m1 for k in range(3)]
-    c1[0] += BASE_COM_SHIFT_X
+    c1[0] += cal["com_x"]
+    c1[2] += cal["com_z"]
     inertial.set("mass", f"{m1:.4f}")
     inertial.set("pos", " ".join(f"{v:.4f}" for v in c1))
     if battery_on:
@@ -95,15 +106,27 @@ def build(battery_on):
                       mass=str(BATTERY_MASS), rgba="0.9 0.6 0.1 1", contype="0", conaffinity="0", group="1")
     ET.SubElement(base, "site", name="imu", pos="0 0 0.06", size="0.008", rgba="1 0 0 1")
 
-    for geom in root.iter("geom"):                       # contact: feet grip like the real soles
+    if cal["sole_radius"]:                               # rounded sole: a dome under each calf
+        a = SOLE_HALF_WIDTH
+        c = a * a / cal["sole_radius"]                   # ellipsoid whose bottom curvature radius is sole_radius
+        for body in root.iter("body"):
+            for geom in list(body.findall("geom")):
+                if geom.get("mesh") == "foot_collision" and geom.get("contype") != "0":
+                    body.remove(geom)
+                    body.append(ET.Element("geom", name=body.get("name").replace("_calf_link", "_sole_contact"),
+                                           type="ellipsoid", size=f"{a} {a} {c:.5f}",
+                                           pos=f"0 0 {SOLE_BOTTOM_Z + c:.5f}", rgba="0.2 0.2 0.2 0.4", mass="0"))
+    friction = f"{cal['friction']} 0.005 0.0001"            # sliding, torsional, rolling
+    floor.set("friction", friction)
+    for geom in root.iter("geom"):                       # contact: the soles on the floor
         if geom.get("contype") != "0" and geom.get("name") != "floor":
-            geom.set("friction", FLOOR_FRICTION)
+            geom.set("friction", friction)
             geom.set("condim", "4")
 
     act = ET.SubElement(root, "actuator")
     for j in root.iter("joint"):
         name = j.get("name")
-        ET.SubElement(act, "position", name=name, joint=name, kp=str(SERVO_KP), kv=str(SERVO_KV),
+        ET.SubElement(act, "position", name=name, joint=name, kp=str(cal["kp"]), kv=str(SERVO_KV),
                       forcerange=f"{-SERVO_TORQUE} {SERVO_TORQUE}", ctrlrange=j.get("range"), ctrllimited="true")
 
     sens = ET.SubElement(root, "sensor")
@@ -112,10 +135,21 @@ def build(battery_on):
     ET.SubElement(sens, "accelerometer", name="accel", site="imu")
 
     ET.indent(root)
+    return ("<!-- Generated by build_model.py from digirunner.urdf. Edit build_model.py, not this file. -->\n"
+            + ET.tostring(root, encoding="unicode") + "\n")
+
+
+def load(battery_on, cal=None):
+    """Compile a variant in memory (used by calibrate.py), with the meshes from meshes/."""
+    xml = make_xml(battery_on, cal)
+    assets = {f.name: f.read_bytes() for f in (HERE / "meshes").glob("*.stl")}
+    return mujoco.MjModel.from_xml_string(xml, assets)
+
+
+def build(battery_on):
     name = "digirunner_battery.xml" if battery_on else "digirunner.xml"
     path = HERE / name
-    path.write_text("<!-- Generated by build_model.py from digirunner.urdf. Edit build_model.py, not this file. -->\n"
-                    + ET.tostring(root, encoding="unicode") + "\n")
+    path.write_text(make_xml(battery_on))
     m = mujoco.MjModel.from_xml_path(str(path))         # check it compiles
     print(f"{name}: {m.nbody} bodies, {m.njnt} joints, {m.nu} servos, mass {sum(m.body_mass):.3f} kg")
 

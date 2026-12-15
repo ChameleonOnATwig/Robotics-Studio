@@ -34,6 +34,8 @@ it moved, and the pitch/roll ranges, in the same units and signs as the robot's 
 | `build_model.py` | Converts the URDF and adds the floating base, floor, LX-16A servos, IMU and battery; holds the calibration numbers |
 | `digirunner.xml`, `digirunner_battery.xml` | Generated models (battery off / on the back). Don't edit: edit `build_model.py` and rebuild |
 | `sim_walk.py` | The `walk.py` gait, standing pose, crouch balance and fall stop, in simulation |
+| `calibrate.py` | Fits the model to the real robot's tests (`robot_logs/`); `--check` scores the current model |
+| `robot_logs/` | The robot's IMU logs from 2026-12-14 (`walk.py` output) |
 
 ## Conventions
 
@@ -42,13 +44,37 @@ Angles are degrees from each joint's zero with the robot's signs (checked on the
 "hip_roll" joint is the robot's hip_yaw servo (it physically rolls the leg sideways); the model's
 knee axis points the other way, and `sim_walk.py` flips its sign.
 
-## Calibration status (2026-12-14)
+## Calibration (2026-12-14)
 
-- Masses: 1.2 kg total; the battery (0.15 kg, an estimate: weigh it) is a separate body on the back.
-- Centre of mass: moved 7 cm back from the STEP estimate so that standing matches the real robot
-  (legs straight and crouch 16-20 fall backward, crouch 22+ stands; real robot: stands at 24).
-- Known gaps: the model stands over a wider range of crouch than the real robot (its foot contact
-  is flatter than the real rounded sole), and walking does not match yet (the real robot stayed up
-  with balance gain 0.5 / damping 0.10 / step 2 s / swing 6; the model falls backward after 3 s).
-  Next: weigh the parts and find the real centre of mass, model the rounded sole, then re-check
-  against the robot's IMU logs.
+`calibrate.py` replays the real robot's tests in simulation (the standing tests at each crouch,
+a 30 s balance test and three walks, using `walk.py`'s settings at the time and the IMU logs in
+`robot_logs/`) and searched 2,500 combinations of centre of mass, sole shape, servo stiffness and
+floor friction. Best fit, now in `build_model.CAL`:
+
+| Value | Fitted | Meaning |
+|---|---|---|
+| `com_x` | -5.75 cm | body centre of mass further back than the STEP estimate |
+| `com_z` | -2 cm | ... and lower |
+| `sole_radius` | flat | domed soles (radius 4-14 cm) could not stand at all |
+| `kp` | 2 N*m/rad | soft servos: the real LX-16As give under load |
+| `friction` | 0.35 | smooth floor: the real robot's feet slide (it shuffles in place) |
+
+How well it matches (`calibrate.py --check`): 7 of 10 tests match; the backward walk falls the
+right way but 5 s too early.
+
+| Test | Robot | Model |
+|---|---|---|
+| stand, legs straight / crouch 16 (battery on) | falls backward | falls backward |
+| stand, crouch 20 (battery on) | slowly tips backward | stands (miss) |
+| stand, crouch 24 and 28 (battery on), 24 (off) | stands | stands |
+| balance test, crouch 26, 30 s | stands | stands |
+| walk forward, battery off, balance 0.5/0.10, 2 s steps, swing 6 | stays up, rocks forward | stays up, rocks less |
+| walk backward, battery on | falls backward at 16 s | falls backward at 10.6 s |
+| walk forward, battery on, balance 0.8/0.03, 3 s steps, swing 8 | stays up, rocks forward to +26 deg | rocks forward, falls at 6.7 s (miss) |
+
+So: trust it for what makes the robot fall backward or forward and for comparing settings; don't
+trust exact times or angles. The real robot sits right at the edge of balance, where small
+differences decide the outcome. To match it better, measure instead of fitting: weigh the body,
+legs and battery, find the body's centre of mass (balance it on an edge), and measure how much
+a servo gives under a known load. Then put the numbers in `build_model.py` and rerun
+`calibrate.py`. Add new robot logs to `robot_logs/` and new tests to `TESTS` in `calibrate.py`.
