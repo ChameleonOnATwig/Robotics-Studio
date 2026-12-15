@@ -44,10 +44,11 @@ FLOOR_FRICTION = "0.9 0.005 0.0001" # sliding, torsional, rolling
 # Calibration: small corrections on top of the CAD, fitted to the real robot's tests (2026-12-14)
 # by calibrate.py; see README for how well it matches.
 CAL = {
-    "com_x": -0.02,       # m, base_link centre of mass correction (+ forward) on top of the CAD
-    "com_z": -0.03,       # m, ... (+ up). Together: 5.4 cm behind the hip pitch axis, 7.2 cm above
+    "com_x": -0.04,       # m, base_link centre of mass correction (+ forward) on top of the CAD
+    "com_z": -0.02,       # m, ... (+ up). Together: 7.4 cm behind the hip pitch axis, 8.2 cm above
     "sole_radius": None,  # flat sole (domed soles, radius 4-14 cm, could not stand)
-    "kp": 2.0,            # N*m/rad, soft: the real servos give under load
+    "sole_inward": 0.0,   # m: if > 0, a flat sole that reaches this much further in under the body (design test)
+    "kp": 3.0,            # N*m/rad, soft: the real servos give under load
     "friction": 0.35,     # foot-floor sliding friction (smooth floor: the robot shuffles)
 }
 SOLE_HALF_WIDTH = 0.03    # m, the sole is a 60 mm round pad
@@ -144,6 +145,20 @@ def make_xml(battery_on, cal=None):
                                            pos=f"0 0 {SOLE_BOTTOM_Z + c:.5f}", rgba="0.2 0.2 0.2 0.4", mass="0"))
     friction = f"{cal['friction']} 0.005 0.0001"            # sliding, torsional, rolling
     floor.set("friction", friction)
+    if cal.get("sole_inward"):                           # design test: soles extended inward, under the body
+        e = cal["sole_inward"]
+        for body in root.iter("body"):
+            name = body.get("name", "")
+            if not name.endswith("_calf_link"):
+                continue
+            for geom in list(body.findall("geom")):
+                if geom.get("mesh") == "foot_collision" and geom.get("contype") != "0":
+                    body.remove(geom)
+            inward = -1 if name.startswith("left") else 1          # left foot: inward is -y
+            body.append(ET.Element("geom", name=name.replace("_calf_link", "_sole_wide"), type="box",
+                                   size=f"{SOLE_HALF_WIDTH} {SOLE_HALF_WIDTH + e / 2:.4f} 0.004",
+                                   pos=f"0 {inward * e / 2:.4f} {SOLE_BOTTOM_Z + 0.004:.4f}",
+                                   rgba="0.2 0.6 0.9 0.5", mass="0"))
     for geom in root.iter("geom"):                       # contact: the soles on the floor
         if geom.get("contype") != "0" and geom.get("name") != "floor":
             geom.set("friction", friction)

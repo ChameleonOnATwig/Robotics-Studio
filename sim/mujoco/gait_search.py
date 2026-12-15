@@ -20,17 +20,18 @@ import sim_walk
 
 # search space: (low, high) for each walk.py setting
 SPACE = {
-    "crouch": (18.0, 34.0),         # standing pose: hip_pitch -crouch, knee +crouch
+    "crouch": (24.0, 32.0),         # standing pose: hip_pitch -crouch, knee +crouch (robot: stands from 26, battery off)
     "swing": (2.0, 10.0),           # hip pitch swing; the knee swings the opposite way
     "lift": (0.0, 8.0),             # extra hip pitch while the foot swings forward
-    "sway": (0.0, 6.0),             # side-to-side weight shift on the hip yaws
+    "sway": (0.0, 8.0),             # side-to-side weight shift on the hip yaws
     "step_time": (0.8, 3.0),        # seconds per step cycle
     "double_support": (0.0, 0.6),
-    "gain": (0.0, 1.0),             # crouch balance: degrees per degree of tilt (0 = off)
-    "damping": (0.0, 0.12),
-    "shorten": (0.0, 25.0),         # extra crouch of the swinging leg (lifts its foot) - not in walk.py yet
-    "sway_phase": (-90.0, 90.0),    # shift of the sway timing (deg) - not in walk.py yet
+    "gain": (0.3, 0.8),             # crouch balance (robot: 0.13 fell, 0.5 stayed up)
+    "damping": (0.03, 0.12),
+    "shorten": (0.0, 25.0),         # extra crouch of the swinging leg (lifts its foot)
+    "sway_phase": (-90.0, 90.0),    # shift of the sway timing (deg)
 }
+MIN_LIFT_CM = 1.5                   # both feet must clear the floor by this much each step
 SECONDS = 20.0
 FALL_PENALTY = 30.0                 # cm lost per variant that falls
 
@@ -72,18 +73,23 @@ def run(gait, variant):
     finally:
         m.body_ipos[base] = ipos0
         m.geom_friction[:, 0] = fr0
-    return r["fell"] is not None, float(r["moved_cm"][0]), float(r["moved_cm"][1]), (r["fell"][0] if r["fell"] else SECONDS)
+    return (r["fell"] is not None, float(r["moved_cm"][0]), float(r["moved_cm"][1]),
+            (r["fell"][0] if r["fell"] else SECONDS), r["lift_cm"])
 
 
 def evaluate(args):
     gait, vs = args
     results = [run(gait, v) for v in vs]
-    falls = sum(f for f, *_ in results)
-    fwd = np.array([x for _, x, _, _ in results])
-    side = np.array([abs(y) for _, _, y, _ in results])
-    score = fwd.mean() - FALL_PENALTY * falls - 0.3 * side.mean() - 0.5 * fwd.std()
+    falls = sum(r[0] for r in results)
+    fwd = np.array([r[1] for r in results])
+    side = np.array([abs(r[2]) for r in results])
+    lift = np.array([r[4] for r in results])
+    # forward distance only counts if the feet really step: short of MIN_LIFT_CM costs 15 cm per cm
+    score = (fwd.mean() - FALL_PENALTY * falls - 0.3 * side.mean() - 0.5 * fwd.std()
+             - 15 * max(0.0, MIN_LIFT_CM - lift.mean()))
     return score, gait, {"falls": falls, "of": len(vs), "fwd_mean": fwd.mean(), "fwd_min": fwd.min(),
-                         "side": side.mean(), "first_fall": min(t for *_, t in results)}
+                         "side": side.mean(), "lift": lift.mean(), "lift_min": lift.min(),
+                         "first_fall": min(r[3] for r in results)}
 
 
 def random_gaits(n, rng):
@@ -100,14 +106,14 @@ def perturb(g, rng, scale):
 def command(g):
     bal = f" --balance --gain {g['gain']:.2f} --damping {g['damping']:.2f}" if g["gain"] > 0.02 else ""
     return (f"python walk.py --step-time {g['step_time']:.2f} --swing {g['swing']:.1f} --sway {g['sway']:.1f} "
-            f"--double-support {g['double_support']:.2f} --lean-hip-pitch {-g['crouch']:.0f} --lean-knee {g['crouch']:.0f}"
-            f"{bal}   # lift {g['lift']:.1f}, shorten {g['shorten']:.1f}, sway phase {g['sway_phase']:+.0f}")
+            f"--sway-phase {g['sway_phase']:.0f} --shorten {g['shorten']:.1f} --lift {g['lift']:.1f} "
+            f"--double-support {g['double_support']:.2f} --lean-hip-pitch {-g['crouch']:.0f} --lean-knee {g['crouch']:.0f}{bal}")
 
 
 def show(results, k):
     for score, g, st in results[:k]:
         print(f"  score {score:+6.1f} | forward {st['fwd_mean']:+5.1f} cm (worst {st['fwd_min']:+5.1f}), "
-              f"falls {st['falls']}/{st['of']}, side drift {st['side']:.1f} cm")
+              f"falls {st['falls']}/{st['of']}, side drift {st['side']:.1f} cm, feet lift {st['lift']:.1f} cm (min {st['lift_min']:.1f})")
         print(f"     {command(g)}")
 
 

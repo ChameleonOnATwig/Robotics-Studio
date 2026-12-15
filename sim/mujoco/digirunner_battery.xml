@@ -18,7 +18,7 @@
     <geom name="floor" type="plane" size="3 3 0.05" material="grid" friction="0.35 0.005 0.0001" condim="4" />
     <body name="base_link" pos="0 0 0.30">
       <freejoint name="root" />
-      <inertial pos="-0.0542 0.0022 0.0146" quat="0.707107 0.707107 0 0" mass="0.4984" diaginertia="2.3970e-03 1.9452e-03 1.5764e-03" />
+      <inertial pos="-0.0742 0.0022 0.0246" quat="0.707107 0.707107 0 0" mass="0.4984" diaginertia="2.3970e-03 1.9452e-03 1.5764e-03" />
       <geom name="shell" pos="0.048 0 0.003" quat="0.707105 0 0 0.707108" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" mesh="shell" />
       <geom name="shell_top" pos="0.048 0 0.003" quat="0.707105 0 0 0.707108" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" mesh="shell_top" />
       <geom name="shell_back" pos="0.048 0 0.003" quat="0.707105 0 0 0.707108" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" mesh="shell_back" />
@@ -85,12 +85,12 @@
     <global offwidth="1280" offheight="720" />
   </visual>
   <actuator>
-    <position name="left_hip_roll" joint="left_hip_roll" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
-    <position name="left_hip_pitch" joint="left_hip_pitch" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
-    <position name="left_knee" joint="left_knee" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-0.9599 1.1345" ctrllimited="true" />
-    <position name="right_hip_roll" joint="right_hip_roll" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
-    <position name="right_hip_pitch" joint="right_hip_pitch" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
-    <position name="right_knee" joint="right_knee" kp="2.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-0.9599 1.1345" ctrllimited="true" />
+    <position name="left_hip_roll" joint="left_hip_roll" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
+    <position name="left_hip_pitch" joint="left_hip_pitch" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
+    <position name="left_knee" joint="left_knee" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-0.9599 1.1345" ctrllimited="true" />
+    <position name="right_hip_roll" joint="right_hip_roll" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
+    <position name="right_hip_pitch" joint="right_hip_pitch" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-1.0472 1.0472" ctrllimited="true" />
+    <position name="right_knee" joint="right_knee" kp="3.0" kv="0.15" forcerange="-3.4 3.4" ctrlrange="-0.9599 1.1345" ctrllimited="true" />
   </actuator>
   <sensor>
     <framequat name="body_quat" objtype="site" objname="imu" />

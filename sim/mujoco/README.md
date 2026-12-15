@@ -103,3 +103,19 @@ large penalty for any fall. Findings:
 python walk.py --step-time 2.45 --swing 3.1 --sway 4.3 --sway-phase 88 --shorten 8 --lift 3 \
   --double-support 0.17 --lean-hip-pitch -21 --lean-knee 21 --balance --gain 0.13 --damping 0.04
 ```
+
+### Update (evening, 2026-12-14): the feet don't lift
+
+- `sim_walk.py` now measures foot lift (`lift_cm`: how far the whole sole clears the floor each
+  step). The gait above lifts the feet 0.00 cm: its forward motion is the feet sliding. On the
+  robot it stayed up for 30 s with balance gain 0.5, but the feet didn't lift and it didn't move
+  forward, which matches.
+- `gait_search.py` now requires lift; with it, no gait in this family lifts a foot cleanly, even
+  with stiff servos. Rocking the hip yaws tips each foot onto its rim (the feet are fixed to the
+  legs: no ankle), so one edge of each foot stays on the floor.
+- Calibration refit with the evening's tests (14 tests): body centre of mass 4 cm further back
+  than the CAD, kp 3. All 9 standing/balance tests match; none of the 5 walks do. The robot's
+  data also disagrees with itself (the 22:38 walk stood at crouch 24 with the battery off; an
+  hour later crouch 24 tipped back), so something on the robot changed in between.
+- Open question: a rocking gait that lifts each foot on its outer rim (like rocking toy walkers),
+  or an ankle joint.

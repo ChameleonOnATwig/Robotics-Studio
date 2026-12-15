@@ -23,7 +23,7 @@ import sim_walk
 HERE = pathlib.Path(__file__).resolve().parent
 
 # (name, battery on the back, settings as walk.py ran them, expected result)
-# expected: "stand" | "back" (falls backward) | "forward_ok" (stands or tips forward, never back)
+# expected: "stand" | "back" (falls backward) | "forward_fall" | "forward_ok" (stands or tips forward, never back)
 # log: robot_logs file whose relative pitch the run should match; fall_t: when the real robot fell
 CROUCH = lambda c: {"hip_yaw": 0.0, "hip_pitch": -c, "knee": c}
 STAND = dict(stand=True, seconds=8)
@@ -33,7 +33,10 @@ TESTS = [
     ("stand 20, battery on", True, {**STAND, "lean": CROUCH(20)}, "back", None, None),
     ("stand 24, battery on", True, {**STAND, "lean": CROUCH(24)}, "stand", None, None),
     ("stand 28, battery on", True, {**STAND, "lean": CROUCH(28)}, "forward_ok", None, None),
-    ("stand 24, battery off", False, {**STAND, "lean": CROUCH(24)}, "stand", None, None),
+    # battery off, 23:30 (the 22:38 walk had stood at 24; later tests tipped back at 21 and 24)
+    ("stand 21, battery off", False, {**STAND, "lean": CROUCH(21)}, "back", None, None),
+    ("stand 24, battery off", False, {**STAND, "lean": CROUCH(24)}, "back", None, None),
+    ("stand 26, battery off", False, {**STAND, "lean": CROUCH(26)}, "stand", None, None),
     ("balance test 26, battery on", True,
      dict(stand=True, balance=True, gain=0.8, damping=0.03, seconds=30, lean=CROUCH(26)),
      "stand", "walk_2026-12-14_21-47-19.csv", None),
@@ -46,6 +49,15 @@ TESTS = [
     ("walk fwd 24, battery off", False,
      dict(balance=True, gain=0.5, damping=0.10, step_time=2, swing=6, sway=0, seconds=20, lean=CROUCH(24)),
      "stand", "walk_2026-12-14_22-38-11.csv", None),
+    # the gait from gait_search.py, run on the robot (feet did not lift, no forward motion)
+    ("search gait, balance 0.13, battery off", False,
+     dict(balance=True, gain=0.13, damping=0.04, step_time=2.45, swing=3.1, lift=3.0, sway=4.3, sway_phase=88,
+          shorten=8, double_support=0.17, seconds=30, lean=CROUCH(26)),
+     "forward_fall", "walk_2026-12-14_23-33-43.csv", 17.8),
+    ("search gait, balance 0.5, battery off", False,
+     dict(balance=True, gain=0.5, damping=0.10, step_time=2.45, swing=3.1, lift=3.0, sway=4.3, sway_phase=88,
+          shorten=8, double_support=0.17, seconds=30, lean=CROUCH(26)),
+     "stand", "walk_2026-12-14_23-35-13.csv", None),
 ]
 
 GRID = {
@@ -107,6 +119,11 @@ def score(cal, verbose=False):
                 s += abs(fell[0] - fall_t) / 4
         elif expect == "forward_ok" and direction == "back":
             s += 10
+        elif expect == "forward_fall":
+            if direction != "forward":
+                s += 10
+            elif fall_t is not None:
+                s += abs(fell[0] - fall_t) / 4
         if log and r["target"] is not None and len(r["pitch"]) > 20:
             rp5, rp95, rmean = real_stats(log)
             sp5, sp95, smean = sim_stats(r)

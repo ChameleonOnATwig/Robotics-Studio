@@ -28,6 +28,7 @@ PHASE_OFFSET = {"left": 0.0, "right": math.pi}
 STEP_DT = 0.05            # walk.py sends new positions 20 times a second
 RAMP_STEPS = 2
 FALL_ANGLE = 30.0
+SOLE_Z = -0.0968          # m, the sole's lowest point in the calf frame (build_model.SOLE_BOTTOM_Z)
 SETTLE = 1.5              # s holding the starting pose before stepping (walk.py's go_neutral + IMU wait)
 # walk.py's joint limits (degrees from zero, 2026-12-14): commands are clamped to these, like on the robot
 WALK_LIMITS = {"hip_yaw": (-30.0, 30.0), "hip_pitch": (-52.0, 40.0), "knee": (-40.0, 52.0)}
@@ -88,9 +89,16 @@ def simulate(model, view=False, **kw):
     if view:
         from mujoco import viewer as mj_viewer   # on a Mac this needs mjpython
         viewer = mj_viewer.launch_passive(m, d)
+    calf = {side: m.body(f"{side}_calf_link").id for side in SIDES}
+    corners = np.array([[x, y, SOLE_Z] for x in (-0.026, 0.026) for y in (-0.026, 0.026)])
+
+    def sole_height(side):
+        """Height (m) of the lowest corner of this foot's sole above the floor."""
+        return float(np.min(d.xpos[calf[side]][2] + corners @ d.xmat[calf[side]].reshape(3, 3)[2]))
+
     target = prev = None
     corr = 0.0
-    log, fell = [], None
+    log, fell, soles = [], None, []
     next_cmd, wall0 = 0.0, time.time()
     while d.time < SETTLE + o["seconds"]:
         if d.time >= next_cmd:                   # a servo command 20 times a second, like walk.py
@@ -122,13 +130,14 @@ def simulate(model, view=False, **kw):
                         sw, lf, sy = gait[s][j]
                         # sway_phase (deg) shifts the side sway earlier (+) or later; shorten (deg)
                         # crouches the swinging leg deeper (hip -, knee +, calf stays vertical),
-                        # which pulls its foot off the floor. Neither is in walk.py yet.
+                        # which pulls its foot off the floor (walk.py --sway-phase / --shorten).
                         motion = (sw * math.sin(p) + lf * lift_amount
                                   + sy * math.cos(p + math.radians(o["sway_phase"]))
                                   + {"hip_pitch": -1, "knee": 1}.get(j, 0) * o["shorten"] * lift_amount)
                         angles[(s, j)] = lean[j] + amount * motion + {"hip_pitch": -corr, "knee": corr}.get(j, 0.0)
                 command(angles)
                 log.append((t, pitch, roll, corr))
+            soles.append((t, sole_height("left"), sole_height("right")))
         mujoco.mj_step(m, d)
         if viewer:
             if not viewer.is_running():
@@ -141,7 +150,26 @@ def simulate(model, view=False, **kw):
         viewer.close()
     arr = np.array(log) if log else np.zeros((1, 4))
     return {"fell": fell, "moved_cm": (d.qpos[0:2] - start_xy) * 100, "target": target,
-            "t": arr[:, 0], "pitch": arr[:, 1], "roll": arr[:, 2], "corr": arr[:, 3]}
+            "t": arr[:, 0], "pitch": arr[:, 1], "roll": arr[:, 2], "corr": arr[:, 3],
+            "lift_cm": foot_lift_cm(soles, o["step_time"])}
+
+
+def foot_lift_cm(soles, step_time):
+    """How high the feet lift: for each foot, the highest point its sole reaches in each full step
+    cycle (after the ramp), above its resting height; the median over cycles; the smaller foot."""
+    if not soles:
+        return 0.0
+    a = np.array(soles)
+    rest = a[a[:, 0] < 0, 1:].mean(axis=0) if (a[:, 0] < 0).any() else a[0, 1:]
+    walk = a[a[:, 0] >= RAMP_STEPS * step_time]
+    if len(walk) == 0:
+        return 0.0
+    cyc = np.floor((walk[:, 0] - RAMP_STEPS * step_time) / step_time)
+    full = [c for c in np.unique(cyc) if (cyc == c).sum() >= 0.8 * step_time / STEP_DT]
+    if not full:
+        return 0.0
+    peaks = np.array([walk[cyc == c, 1:].max(axis=0) - rest for c in full])
+    return float(np.median(peaks, axis=0).min() * 100)
 
 
 def main():
@@ -154,6 +182,8 @@ def main():
     ap.add_argument("--sway", type=float, default=DEFAULTS["sway"])
     ap.add_argument("--lift", type=float, default=DEFAULTS["lift"], help="extra hip pitch while the foot swings forward")
     ap.add_argument("--double-support", type=float, default=DEFAULTS["double_support"])
+    ap.add_argument("--shorten", type=float, default=DEFAULTS["shorten"])
+    ap.add_argument("--sway-phase", type=float, default=DEFAULTS["sway_phase"])
     ap.add_argument("--backward", action="store_true")
     for j, v in DEFAULTS["lean"].items():
         ap.add_argument(f"--lean-{j.replace('_', '-')}", type=float, default=v)
@@ -169,13 +199,14 @@ def main():
     lean = {j: getattr(a, f"lean_{j}") for j in DEFAULTS["lean"]}
     r = simulate(model, view=a.view, lean=lean, swing=a.swing, lift=a.lift, sway=a.sway, step_time=a.step_time,
                  double_support=a.double_support, backward=a.backward, stand=a.stand, balance=a.balance,
-                 gain=a.gain, damping=a.damping, max_correction=a.max_correction, seconds=a.seconds)
+                 gain=a.gain, damping=a.damping, max_correction=a.max_correction, seconds=a.seconds,
+                 shorten=a.shorten, sway_phase=a.sway_phase)
     mode = "standing" if a.stand else ("walking backward" if a.backward else "walking")
     print(f"{mode} {a.seconds:g} s, battery {'on the back' if a.battery else 'off'}, lean {lean}, step {a.step_time:g} s, "
           f"swing {a.swing:g}, sway {a.sway:g}, balance {'gain %g damping %g' % (a.gain, a.damping) if a.balance else 'off'}")
     print(f"  FELL at {r['fell'][0]:.1f} s (pitch {r['fell'][1]:+.0f}, roll {r['fell'][2]:+.0f})" if r["fell"]
           else f"  stayed up for {a.seconds:g} s")
-    print(f"  moved: forward {r['moved_cm'][0]:+.1f} cm, left {r['moved_cm'][1]:+.1f} cm")
+    print(f"  moved: forward {r['moved_cm'][0]:+.1f} cm, left {r['moved_cm'][1]:+.1f} cm; feet lift {r['lift_cm']:.2f} cm per step")
     if r["target"] is not None:
         print(f"  pitch {r['pitch'].min():+.1f}..{r['pitch'].max():+.1f} (target {r['target']:+.1f}), "
               f"roll {r['roll'].min():+.1f}..{r['roll'].max():+.1f}, correction {r['corr'].min():+.1f}..{r['corr'].max():+.1f}")
