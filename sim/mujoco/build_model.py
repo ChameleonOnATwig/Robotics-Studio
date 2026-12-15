@@ -5,7 +5,7 @@
 Source: digirunner.urdf, the PyBullet model from the robot-simulation assignment (geometry from
 the STEP files, 1.2 kg measured). It has the hip "yaw" servo as what it physically is: a roll
 about the forward axis. MuJoCo converts the URDF; this script then adds what a URDF can't hold:
-a floating base, floor, LX-16A position servos, an IMU, and the battery as its own body so the
+a floating base, floor, HTD-35H position servos, an IMU, and the battery as its own body so the
 two cases on the real robot can be compared:
     digirunner.xml          battery OFF the robot (as on 2026-12-14, powered by a lead)
     digirunner_battery.xml  battery on the back
@@ -21,7 +21,10 @@ import mujoco
 HERE = pathlib.Path(__file__).resolve().parent
 
 # --- numbers to check against the real robot (weigh the battery!) ---
-BATTERY_MASS = 0.15                 # kg, the big Ovonic 3S (2200 mAh packs are listed at 138-168 g)
+BATTERY_MASS = 0.15                 # kg, the big Ovonic 3S 2200 mAh (listed at 138-168 g)
+# Also on the robot (part of base_link's mass): Raspberry Pi 4B (~46 g), Hosyond 5" touchscreen
+# (~120 g), Ovonic 3S 650 mAh (54-59 g), BusLinker, buck converter, GY-521 IMU, and the two hip
+# yaw servos (HTD-35H, 64 g each).
 BATTERY_POS = (-0.035, 0.0, 0.07)   # m in base_link: on the back of the body
 BATTERY_SIZE = (0.025, 0.07, 0.035) # m, half sizes of the box (approx. pack)
 # Mass properties from the SolidWorks CAD (Max's URDF on feature/12-urdf-rviz), moved into this
@@ -35,7 +38,7 @@ CAD_LEG = {                         # kg, centre of mass (m) in this model's lin
 }
 CAD_BASE_COM = (-0.0344, 0.0017, 0.0505)  # m: 3.4 cm behind the hip pitch axis, 10.2 cm above it
 BASE_MASS_WITH_BATTERY = TOTAL_MASS - 2 * sum(mass for mass, _ in CAD_LEG.values())
-SERVO_TORQUE = 1.5                  # N*m, LX-16A stall ~17 kg*cm at 7.4 V; more at 11 V, keep conservative
+SERVO_TORQUE = 3.4                  # N*m, Hiwonder HTD-35H: 35 kg*cm at 11.1 V, 64 g, 0.18 s/60 deg
 SERVO_KP, SERVO_KV = 8.0, 0.15      # position servo stiffness (N*m/rad) and damping (N*m*s/rad)
 FLOOR_FRICTION = "0.9 0.005 0.0001" # sliding, torsional, rolling
 # Calibration: small corrections on top of the CAD, fitted to the real robot's tests (2026-12-14)

@@ -31,7 +31,7 @@ it moved, and the pitch/roll ranges, in the same units and signs as the robot's 
 |---|---|
 | `digirunner.urdf` | Source model, from the robot-simulation assignment (geometry from the STEP files, 1.2 kg measured) |
 | `meshes/` | STL meshes used by the URDF |
-| `build_model.py` | Converts the URDF and adds the floating base, floor, LX-16A servos, IMU and battery; holds the calibration numbers |
+| `build_model.py` | Converts the URDF and adds the floating base, floor, HTD-35H servos, IMU and battery; holds the calibration numbers |
 | `digirunner.xml`, `digirunner_battery.xml` | Generated models (battery off / on the back). Don't edit: edit `build_model.py` and rebuild |
 | `sim_walk.py` | The `walk.py` gait, standing pose, crouch balance and fall stop, in simulation |
 | `calibrate.py` | Fits the model to the real robot's tests (`robot_logs/`); `--check` scores the current model |
@@ -59,7 +59,7 @@ Ovonic 3S; 2200 mAh packs are listed at 138-168 g, so the model uses 150 g. Weig
 |---|---|---|
 | `com_x`, `com_z` | -2 cm, -3 cm | body centre of mass further back and lower than the CAD (wiring, screen, Pi and leads aren't fully in the CAD): 5.4 cm behind the hip pitch axis in total |
 | `sole_radius` | flat | domed soles (radius 4-14 cm) could not stand at all |
-| `kp` | 2 N*m/rad | soft servos: the real LX-16As give under load |
+| `kp` | 2 N*m/rad | soft servos: the real HTD-35Hs give under load |
 | `friction` | 0.35 | smooth floor: the real robot's feet slide (it shuffles in place) |
 
 How well it matches (`calibrate.py --check`): 7 of 10 tests.
