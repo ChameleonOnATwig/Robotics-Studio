@@ -49,13 +49,13 @@ TESTS = [
 ]
 
 GRID = {
-    # first pass (2000 combinations): domed soles (radius 0.04-0.14 m) could not even stand, so the
-    # sole is flat; walking needs the centre of mass between -5 and -6 cm. This is the fine pass.
+    # Masses and centres of mass come from the CAD (build_model.CAD_*); only corrections are fitted.
+    # (Earlier passes without the CAD: domed soles could not stand, so the sole is flat.)
     "sole_radius": [None],
-    "com_x": [-0.050, -0.0525, -0.055, -0.0575, -0.060],
-    "com_z": [-0.02, 0.0, 0.02, 0.04, 0.06],
+    "com_x": [-0.045, -0.04, -0.035, -0.03, -0.025, -0.02, -0.01, 0.0],
+    "com_z": [-0.03, -0.02, 0.0, 0.02],
     "kp": [2.0, 3.0, 5.0, 8.0],
-    "friction": [0.2, 0.35, 0.5, 0.7, 0.9],   # foot-floor sliding friction
+    "friction": [0.2, 0.35, 0.5, 0.9],         # foot-floor sliding friction
 }
 
 
@@ -151,6 +151,9 @@ def main():
     print(f"{len(combos)} combinations x {len(TESTS)} tests on {mp.cpu_count()} cores ...", flush=True)
     with mp.Pool() as pool:
         results = sorted(pool.map(_work, combos, chunksize=4), key=lambda x: x[0])
+    failed = [cal for s, cal in results if "error" in cal]
+    if failed:
+        print(f"WARNING: {len(failed)} combinations failed, e.g. {failed[0]}")
     print("best 8:")
     for s, cal in results[:8]:
         print(f"  score {s:6.1f}  {cal}")

@@ -12,6 +12,7 @@ two cases on the real robot can be compared:
 Frames: X forward, Y left, Z up. Units: m, kg, rad, N*m.
 """
 import functools
+import os
 import pathlib
 import xml.etree.ElementTree as ET
 
@@ -20,18 +21,28 @@ import mujoco
 HERE = pathlib.Path(__file__).resolve().parent
 
 # --- numbers to check against the real robot (weigh the battery!) ---
-BATTERY_MASS = 0.15                 # kg, 3S LiPo (estimate: weigh it)
+BATTERY_MASS = 0.15                 # kg, the big Ovonic 3S (2200 mAh packs are listed at 138-168 g)
 BATTERY_POS = (-0.035, 0.0, 0.07)   # m in base_link: on the back of the body
 BATTERY_SIZE = (0.025, 0.07, 0.035) # m, half sizes of the box (approx. pack)
-BASE_MASS_WITH_BATTERY = 0.742      # kg, base_link in the URDF (includes the battery)
+# Mass properties from the SolidWorks CAD (Max's URDF on feature/12-urdf-rviz), moved into this
+# model's frames (each centre of mass measured from the same joint as in the CAD). The CAD adds up
+# to 1.29 kg; the robot weighed 1.2 kg with the batteries, so base_link takes the difference.
+TOTAL_MASS = 1.20                   # kg, measured, battery on the back
+CAD_LEG = {                         # kg, centre of mass (m) in this model's link frame
+    "hip_roll_link": (0.0570, (0.0144, 0.0, -0.0383)),
+    "thigh_link": (0.0703, (0.0, 0.0, -0.0662)),
+    "calf_link": (0.1485, (0.0, 0.0, -0.0633)),   # calf + foot + knee servo: twice the old estimate
+}
+CAD_BASE_COM = (-0.0344, 0.0017, 0.0505)  # m: 3.4 cm behind the hip pitch axis, 10.2 cm above it
+BASE_MASS_WITH_BATTERY = TOTAL_MASS - 2 * sum(mass for mass, _ in CAD_LEG.values())
 SERVO_TORQUE = 1.5                  # N*m, LX-16A stall ~17 kg*cm at 7.4 V; more at 11 V, keep conservative
 SERVO_KP, SERVO_KV = 8.0, 0.15      # position servo stiffness (N*m/rad) and damping (N*m*s/rad)
 FLOOR_FRICTION = "0.9 0.005 0.0001" # sliding, torsional, rolling
-# Calibration: fitted to the real robot's tests (2026-12-14) by calibrate.py; see README for how
-# well it matches. The STEP-based masses put the centre of mass too far forward.
+# Calibration: small corrections on top of the CAD, fitted to the real robot's tests (2026-12-14)
+# by calibrate.py; see README for how well it matches.
 CAL = {
-    "com_x": -0.0575,     # m, base_link centre of mass moved back from the STEP estimate
-    "com_z": -0.02,       # m, ... and down
+    "com_x": -0.02,       # m, base_link centre of mass correction (+ forward) on top of the CAD
+    "com_z": -0.03,       # m, ... (+ up). Together: 5.4 cm behind the hip pitch axis, 7.2 cm above
     "sole_radius": None,  # flat sole (domed soles, radius 4-14 cm, could not stand)
     "kp": 2.0,            # N*m/rad, soft: the real servos give under load
     "friction": 0.35,     # foot-floor sliding friction (smooth floor: the robot shuffles)
@@ -49,11 +60,11 @@ def convert_urdf_text():
     src = src.replace(head, head + f'\n  <mujoco><compiler meshdir="{HERE / "meshes"}" discardvisual="false" '
                       'balanceinertia="true" fusestatic="false"/></mujoco>', 1)
     src = src.replace('filename="meshes/', 'filename="')
-    tmp = HERE / ".convert_tmp.urdf"
+    tmp = HERE / f".convert_tmp_{os.getpid()}.urdf"      # one per process: calibrate.py runs in parallel
     tmp.write_text(src)
     try:
         m = mujoco.MjModel.from_xml_path(str(tmp))
-        out = HERE / ".convert_tmp.xml"
+        out = HERE / f".convert_tmp_{os.getpid()}.xml"
         mujoco.mj_saveLastXML(str(out), m)
         text = out.read_text()
         out.unlink()
@@ -89,10 +100,22 @@ def make_xml(battery_on, cal=None):
     base = world.find("body[@name='base_link']")
     base.set("pos", "0 0 0.30")
     base.insert(0, ET.Element("freejoint", name="root"))
+    for body in root.iter("body"):                       # CAD leg masses and centres of mass
+        for part, (mass, com) in CAD_LEG.items():
+            if body.get("name", "").endswith(part):
+                inr = body.find("inertial")
+                scale = mass / float(inr.get("mass"))
+                inr.set("mass", f"{mass:.4f}")
+                inr.set("pos", " ".join(f"{v:.4f}" for v in com))
+                if inr.get("diaginertia"):
+                    inr.set("diaginertia", " ".join(f"{float(v) * scale:.4e}" for v in inr.get("diaginertia").split()))
     inertial = base.find("inertial")
     # base_link without the battery: remove its mass and shift the centre of mass forward
     m0 = BASE_MASS_WITH_BATTERY
-    c0 = [float(v) for v in inertial.get("pos").split()]
+    scale = m0 / float(inertial.get("mass"))
+    if inertial.get("diaginertia"):
+        inertial.set("diaginertia", " ".join(f"{float(v) * scale:.4e}" for v in inertial.get("diaginertia").split()))
+    c0 = list(CAD_BASE_COM)
     mb = BATTERY_MASS
     m1 = m0 - mb
     c1 = [(m0 * c0[k] - mb * BATTERY_POS[k]) / m1 for k in range(3)]
