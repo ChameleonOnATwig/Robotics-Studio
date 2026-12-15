@@ -35,6 +35,7 @@ it moved, and the pitch/roll ranges, in the same units and signs as the robot's 
 | `digirunner.xml`, `digirunner_battery.xml` | Generated models (battery off / on the back). Don't edit: edit `build_model.py` and rebuild |
 | `sim_walk.py` | The `walk.py` gait, standing pose, crouch balance and fall stop, in simulation |
 | `calibrate.py` | Fits the model to the real robot's tests (`robot_logs/`); `--check` scores the current model |
+| `gait_search.py` | Searches walk.py gait settings that walk forward on many model variants (robust to the model's errors) |
 | `robot_logs/` | The robot's IMU logs from 2026-12-14 (`walk.py` output) |
 
 ## Conventions
@@ -80,3 +81,25 @@ differences decide the outcome. To match it better: weigh the batteries and the 
 body's centre of mass (balance it on an edge), and measure how much a servo gives under a known
 load. Put the numbers in `build_model.py` and rerun `calibrate.py`. Add new robot logs to
 `robot_logs/` and new tests to `TESTS` in `calibrate.py`.
+
+## Gait search (2026-12-14)
+
+`gait_search.py` scores each gait by the distance it walks forward in 20 s, averaged over 9 model
+variants (body centre of mass +-1 cm, softer/stiffer servos, slipperier/grippier floor), with a
+large penalty for any fall. Findings:
+
+- With `walk.py`'s gait as it was, no setting walks forward: 146 of 400 random gaits stayed up,
+  none moved more than 0.3 cm (the robot shuffles in place, as on the real floor). The feet
+  never leave the floor, so the swing and stance feet just slide against each other.
+- Two additions make it step: `shorten` (crouch the swinging leg deeper, which lifts its foot)
+  and `sway_phase` (shift the side sway earlier, so the weight is on the other foot first).
+  Both are now in `walk.py` (`--shorten`, `--sway-phase`, plus `--lift`), with the same
+  formulas (checked: walk.py and sim_walk.py agree to 0.005 deg).
+- Best gait: +4.6 cm in 20 s on average, no falls in 9/9 variants (worst variant +3.1 cm).
+  The top 6 agree closely (crouch 21-23, step 2.3-2.5 s, swing 3-4, sway 4-4.5 at +62..+88 deg,
+  shorten 7-10, light balance gain ~0.13):
+
+```
+python walk.py --step-time 2.45 --swing 3.1 --sway 4.3 --sway-phase 88 --shorten 8 --lift 3 \
+  --double-support 0.17 --lean-hip-pitch -21 --lean-knee 21 --balance --gain 0.13 --damping 0.04
+```

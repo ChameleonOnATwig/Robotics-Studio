@@ -29,10 +29,13 @@ STEP_DT = 0.05            # walk.py sends new positions 20 times a second
 RAMP_STEPS = 2
 FALL_ANGLE = 30.0
 SETTLE = 1.5              # s holding the starting pose before stepping (walk.py's go_neutral + IMU wait)
+# walk.py's joint limits (degrees from zero, 2026-12-14): commands are clamped to these, like on the robot
+WALK_LIMITS = {"hip_yaw": (-30.0, 30.0), "hip_pitch": (-52.0, 40.0), "knee": (-40.0, 52.0)}
 
 # walk.py's settings on 2026-12-14
 DEFAULTS = dict(lean={"hip_yaw": 0.0, "hip_pitch": -24.0, "knee": 24.0}, swing=8.0, lift=3.0, sway=3.0,
                 step_time=3.0, double_support=0.3, backward=False, stand=False, balance=False,
+                shorten=0.0, sway_phase=0.0,   # not in walk.py yet: see simulate()
                 gain=0.5, damping=0.10, max_correction=12.0, seconds=20.0)
 
 
@@ -63,6 +66,8 @@ def simulate(model, view=False, **kw):
 
     def command(angles):
         for key, deg in angles.items():
+            lo_deg, hi_deg = WALK_LIMITS[key[1]]
+            deg = min(hi_deg, max(lo_deg, deg))
             lo, hi = m.actuator_ctrlrange[act[key]]
             d.ctrl[act[key]] = min(hi, max(lo, math.radians(deg) * SIM_JOINT[key[1]][1]))
 
@@ -115,7 +120,12 @@ def simulate(model, view=False, **kw):
                     lift_amount = max(0.0, (math.cos(p) - o["double_support"]) / (1 - o["double_support"]))
                     for j in SIM_JOINT:
                         sw, lf, sy = gait[s][j]
-                        motion = sw * math.sin(p) + lf * lift_amount + sy * math.cos(p)
+                        # sway_phase (deg) shifts the side sway earlier (+) or later; shorten (deg)
+                        # crouches the swinging leg deeper (hip -, knee +, calf stays vertical),
+                        # which pulls its foot off the floor. Neither is in walk.py yet.
+                        motion = (sw * math.sin(p) + lf * lift_amount
+                                  + sy * math.cos(p + math.radians(o["sway_phase"]))
+                                  + {"hip_pitch": -1, "knee": 1}.get(j, 0) * o["shorten"] * lift_amount)
                         angles[(s, j)] = lean[j] + amount * motion + {"hip_pitch": -corr, "knee": corr}.get(j, 0.0)
                 command(angles)
                 log.append((t, pitch, roll, corr))
