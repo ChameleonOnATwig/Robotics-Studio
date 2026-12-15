@@ -76,6 +76,9 @@ def simulate(model, view=False, **kw):
     for key, deg in stand.items():               # start in the standing pose, feet just on the floor
         d.qpos[qadr[key]] = math.radians(deg) * SIM_JOINT[key[1]][1]
     command(stand)
+    if m.nu > 6:
+        for s in SIDES:
+            d.ctrl[m.actuator(f"{s}_ankle_roll").id] = 0.0
     for z in np.arange(0.40, 0.05, -0.0005):
         d.qpos[2] = z
         mujoco.mj_forward(m, d)
@@ -89,12 +92,19 @@ def simulate(model, view=False, **kw):
     if view:
         from mujoco import viewer as mj_viewer   # on a Mac this needs mjpython
         viewer = mj_viewer.launch_passive(m, d)
-    calf = {side: m.body(f"{side}_calf_link").id for side in SIDES}
-    corners = np.array([[x, y, SOLE_Z] for x in (-0.026, 0.026) for y in (-0.026, 0.026)])
+    ankle = {side: m.actuator(f"{side}_ankle_roll").id for side in SIDES} if m.nu > 6 else None
+    sole_body = {side: m.body(f"{side}_foot" if ankle else f"{side}_calf_link").id for side in SIDES}
+    sole_z = SOLE_Z - (m.body(f"left_foot").pos[2] if ankle else 0.0)
+    calf = sole_body
+    corners = np.array([[x, y, sole_z] for x in (-0.026, 0.026) for y in (-0.026, 0.026)])
 
     def sole_height(side):
         """Height (m) of the lowest corner of this foot's sole above the floor."""
         return float(np.min(d.xpos[calf[side]][2] + corners @ d.xmat[calf[side]].reshape(3, 3)[2]))
+
+    def sole_centre(side):
+        """Height (m) of the middle of the sole: counts a foot tipped up on its edge as lifted."""
+        return float(d.xpos[calf[side]][2] + np.array([0.0, 0.0, sole_z]) @ d.xmat[calf[side]].reshape(3, 3)[2])
 
     target = prev = None
     corr = 0.0
@@ -136,8 +146,11 @@ def simulate(model, view=False, **kw):
                                   + {"hip_pitch": -1, "knee": 1}.get(j, 0) * o["shorten"] * lift_amount)
                         angles[(s, j)] = lean[j] + amount * motion + {"hip_pitch": -corr, "knee": corr}.get(j, 0.0)
                 command(angles)
+                if ankle:                                # keep each sole parallel to the body
+                    for s in SIDES:
+                        d.ctrl[ankle[s]] = -d.ctrl[act[(s, "hip_yaw")]]
                 log.append((t, pitch, roll, corr))
-            soles.append((t, sole_height("left"), sole_height("right")))
+            soles.append((t, sole_height("left"), sole_height("right"), sole_centre("left"), sole_centre("right")))
         mujoco.mj_step(m, d)
         if viewer:
             if not viewer.is_running():
@@ -151,7 +164,8 @@ def simulate(model, view=False, **kw):
     arr = np.array(log) if log else np.zeros((1, 4))
     return {"fell": fell, "moved_cm": (d.qpos[0:2] - start_xy) * 100, "target": target,
             "t": arr[:, 0], "pitch": arr[:, 1], "roll": arr[:, 2], "corr": arr[:, 3],
-            "lift_cm": foot_lift_cm(soles, o["step_time"])}
+            "lift_cm": foot_lift_cm([x[:3] for x in soles], o["step_time"]),
+            "centre_lift_cm": foot_lift_cm([(x[0], x[3], x[4]) for x in soles], o["step_time"])}
 
 
 def foot_lift_cm(soles, step_time):
@@ -177,6 +191,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=DEFAULTS["seconds"])
     ap.add_argument("--stand", action="store_true", help="hold the standing pose only")
     ap.add_argument("--battery", action="store_true", help="battery on the back (default: off the robot)")
+    ap.add_argument("--ankle", action="store_true", help="design test: add a sideways ankle servo to each foot")
     ap.add_argument("--step-time", type=float, default=DEFAULTS["step_time"])
     ap.add_argument("--swing", type=float, default=DEFAULTS["swing"])
     ap.add_argument("--sway", type=float, default=DEFAULTS["sway"])
@@ -195,7 +210,11 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
 
-    model = mujoco.MjModel.from_xml_path(str(HERE / ("digirunner_battery.xml" if a.battery else "digirunner.xml")))
+    if a.ankle:
+        import build_model
+        model = build_model.load(a.battery, {"ankle": True})
+    else:
+        model = mujoco.MjModel.from_xml_path(str(HERE / ("digirunner_battery.xml" if a.battery else "digirunner.xml")))
     lean = {j: getattr(a, f"lean_{j}") for j in DEFAULTS["lean"]}
     r = simulate(model, view=a.view, lean=lean, swing=a.swing, lift=a.lift, sway=a.sway, step_time=a.step_time,
                  double_support=a.double_support, backward=a.backward, stand=a.stand, balance=a.balance,
@@ -206,7 +225,8 @@ def main():
           f"swing {a.swing:g}, sway {a.sway:g}, balance {'gain %g damping %g' % (a.gain, a.damping) if a.balance else 'off'}")
     print(f"  FELL at {r['fell'][0]:.1f} s (pitch {r['fell'][1]:+.0f}, roll {r['fell'][2]:+.0f})" if r["fell"]
           else f"  stayed up for {a.seconds:g} s")
-    print(f"  moved: forward {r['moved_cm'][0]:+.1f} cm, left {r['moved_cm'][1]:+.1f} cm; feet lift {r['lift_cm']:.2f} cm per step")
+    print(f"  moved: forward {r['moved_cm'][0]:+.1f} cm, left {r['moved_cm'][1]:+.1f} cm; feet lift {r['lift_cm']:.2f} cm "
+          f"(whole sole), {r['centre_lift_cm']:.2f} cm (middle of the sole) per step")
     if r["target"] is not None:
         print(f"  pitch {r['pitch'].min():+.1f}..{r['pitch'].max():+.1f} (target {r['target']:+.1f}), "
               f"roll {r['roll'].min():+.1f}..{r['roll'].max():+.1f}, correction {r['corr'].min():+.1f}..{r['corr'].max():+.1f}")

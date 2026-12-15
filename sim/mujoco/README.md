@@ -119,3 +119,16 @@ python walk.py --step-time 2.45 --swing 3.1 --sway 4.3 --sway-phase 88 --shorten
   hour later crouch 24 tipped back), so something on the robot changed in between.
 - Open question: a rocking gait that lifts each foot on its outer rim (like rocking toy walkers),
   or an ankle joint.
+
+### Rocking gaits and an ankle (2026-12-15)
+
+- Fixed: the joints kept the URDF's 1.5 N*m `actuatorfrcrange`, capping the HTD-35H servos;
+  now 3.4 N*m (calibration score unchanged: the tests never needed more).
+- `sim_walk.py` also reports `centre_lift_cm` (the middle of the sole: a foot tipped up on its
+  edge counts) and takes `--ankle` (design test: a sideways ankle servo per foot, commanded to
+  keep each sole parallel to the body). `gait_search.py --rocking` / `--ankle` use them.
+- Result: with the robot as built, rocking (sway up to 15 deg) and with the ankle, the search
+  found no gait that lifts a foot (0.0 cm); the best only slide forward 5-8 cm. In a static
+  test (weight shifted and held, then one leg crouched deeper) a foot does lift ~2 cm, so the
+  smooth sine gait may simply never hold the weight on one foot long enough. Next: a
+  step-by-step (static) gait, and the same one-leg test on the real robot.

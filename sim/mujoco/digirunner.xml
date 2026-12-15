@@ -31,20 +31,20 @@
       <geom size="0.051 0.08 0.0685" pos="0 0 0.0685" type="box" rgba="0.1 0.75 0.8 1" friction="0.35 0.005 0.0001" condim="4" />
       <body name="left_hip_roll_link" pos="-0.0227 0.038 0">
         <inertial pos="0.0144 0.0000 -0.0383" mass="0.0570" diaginertia="2.3568e-05 2.1969e-05 1.6799e-05" />
-        <joint name="left_hip_roll" range="-1.0472 1.0472" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="1 0 0" />
+        <joint name="left_hip_roll" range="-1.0472 1.0472" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="1 0 0" />
         <geom name="left_hip_yaw_part" pos="0.016 -0.0214 -0.0516" quat="0.499998 -0.5 0.5 0.500002" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="hip_yaw" />
         <geom name="left_hip_pitch_servo" size="0.012 0.018 0.0225" pos="0.0227 0 -0.0516" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
         <geom size="0.02 0.022 0.026" pos="0.0227 0 -0.0476" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
         <body name="left_thigh_link" pos="0.0227 0 -0.0516">
           <inertial pos="0.0000 0.0000 -0.0662" mass="0.0703" diaginertia="6.9923e-05 6.5353e-05 1.8115e-05" />
-          <joint name="left_hip_pitch" range="-1.0472 1.0472" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="0 -1 0" />
+          <joint name="left_hip_pitch" range="-1.0472 1.0472" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="0 -1 0" />
           <geom name="left_thigh_part" pos="0 0.021 -0.0932" quat="0.707105 0.707108 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="thigh" />
           <geom name="left_knee_servo" size="0.012 0.018 0.0225" pos="0 0 -0.0919" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
           <geom size="0.017 0.022 0.025" pos="0 0 -0.0939" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
           <geom size="0.009 0.015 0.02" pos="0 0 -0.045" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
           <body name="left_calf_link" pos="0 0 -0.0999">
             <inertial pos="0.0000 0.0000 -0.0633" mass="0.1485" diaginertia="1.3767e-04 1.3767e-04 7.4864e-05" />
-            <joint name="left_knee" range="-0.9599 1.1345" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="0 1 0" />
+            <joint name="left_knee" range="-0.9599 1.1345" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="0 1 0" />
             <geom name="left_calf_part" pos="0 0.021 0.0067" quat="0.707105 0.707108 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="calf" />
             <geom name="left_sole" size="0.024 0.024 0.0015" pos="0 0 -0.0953" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
             <geom pos="0 0.021 0.0067" quat="0.707105 0.707108 0 0" type="mesh" rgba="0.1 0.1 0.11 1" mesh="foot_collision" friction="0.35 0.005 0.0001" condim="4" />
@@ -53,20 +53,20 @@
       </body>
       <body name="right_hip_roll_link" pos="-0.0227 -0.038 0">
         <inertial pos="0.0144 0.0000 -0.0383" mass="0.0570" diaginertia="2.3568e-05 2.1969e-05 1.6799e-05" />
-        <joint name="right_hip_roll" range="-1.0472 1.0472" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="1 0 0" />
+        <joint name="right_hip_roll" range="-1.0472 1.0472" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="1 0 0" />
         <geom name="right_hip_yaw_part" pos="0.016 -0.0214 -0.0516" quat="0.499998 -0.5 0.5 0.500002" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="hip_yaw" />
         <geom name="right_hip_pitch_servo" size="0.012 0.018 0.0225" pos="0.0227 0 -0.0516" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
         <geom size="0.02 0.022 0.026" pos="0.0227 0 -0.0476" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
         <body name="right_thigh_link" pos="0.0227 0 -0.0516">
           <inertial pos="0.0000 0.0000 -0.0662" mass="0.0703" diaginertia="6.9923e-05 6.5353e-05 1.8115e-05" />
-          <joint name="right_hip_pitch" range="-1.0472 1.0472" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="0 -1 0" />
+          <joint name="right_hip_pitch" range="-1.0472 1.0472" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="0 -1 0" />
           <geom name="right_thigh_part" pos="0 0.021 -0.0932" quat="0.707105 0.707108 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="thigh" />
           <geom name="right_knee_servo" size="0.012 0.018 0.0225" pos="0 0 -0.0919" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
           <geom size="0.017 0.022 0.025" pos="0 0 -0.0939" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
           <geom size="0.009 0.015 0.02" pos="0 0 -0.045" type="box" rgba="0.1 0.1 0.11 1" friction="0.35 0.005 0.0001" condim="4" />
           <body name="right_calf_link" pos="0 0 -0.0999">
             <inertial pos="0.0000 0.0000 -0.0633" mass="0.1485" diaginertia="1.3767e-04 1.3767e-04 7.4864e-05" />
-            <joint name="right_knee" range="-0.9599 1.1345" actuatorfrcrange="-1.5 1.5" damping="0.02" frictionloss="0.01" axis="0 1 0" />
+            <joint name="right_knee" range="-0.9599 1.1345" actuatorfrcrange="-3.4 3.4" damping="0.02" frictionloss="0.01" axis="0 1 0" />
             <geom name="right_calf_part" pos="0 0.021 0.0067" quat="0.707105 0.707108 0 0" type="mesh" contype="0" conaffinity="0" group="1" rgba="0.1 0.75 0.8 1" density="0" mesh="calf" />
             <geom name="right_sole" size="0.024 0.024 0.0015" pos="0 0 -0.0953" type="box" contype="0" conaffinity="0" group="1" rgba="0.1 0.1 0.11 1" density="0" />
             <geom pos="0 0.021 0.0067" quat="0.707105 0.707108 0 0" type="mesh" rgba="0.1 0.1 0.11 1" mesh="foot_collision" friction="0.35 0.005 0.0001" condim="4" />

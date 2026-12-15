@@ -23,7 +23,7 @@ SPACE = {
     "crouch": (24.0, 32.0),         # standing pose: hip_pitch -crouch, knee +crouch (robot: stands from 26, battery off)
     "swing": (2.0, 10.0),           # hip pitch swing; the knee swings the opposite way
     "lift": (0.0, 8.0),             # extra hip pitch while the foot swings forward
-    "sway": (0.0, 8.0),             # side-to-side weight shift on the hip yaws
+    "sway": (0.0, 15.0),            # side-to-side weight shift / rocking on the hip yaws
     "step_time": (0.8, 3.0),        # seconds per step cycle
     "double_support": (0.0, 0.6),
     "gain": (0.3, 0.8),             # crouch balance (robot: 0.13 fell, 0.5 stayed up)
@@ -32,6 +32,7 @@ SPACE = {
     "sway_phase": (-90.0, 90.0),    # shift of the sway timing (deg)
 }
 MIN_LIFT_CM = 1.5                   # both feet must clear the floor by this much each step
+OPTIONS = {"ankle": False, "metric": "lift_cm"}   # set from the command line
 SECONDS = 20.0
 FALL_PENALTY = 30.0                 # cm lost per variant that falls
 
@@ -54,7 +55,7 @@ _model = None
 def run(gait, variant):
     global _model
     if _model is None:
-        _model = build_model.load(False)
+        _model = build_model.load(False, {"ankle": OPTIONS["ankle"]})
     m = _model
     base = m.body("base_link").id
     ipos0 = m.body_ipos[base].copy()
@@ -74,11 +75,13 @@ def run(gait, variant):
         m.body_ipos[base] = ipos0
         m.geom_friction[:, 0] = fr0
     return (r["fell"] is not None, float(r["moved_cm"][0]), float(r["moved_cm"][1]),
-            (r["fell"][0] if r["fell"] else SECONDS), r["lift_cm"])
+            (r["fell"][0] if r["fell"] else SECONDS), r[OPTIONS["metric"]])
 
 
 def evaluate(args):
-    gait, vs = args
+    gait, vs, opts = args if len(args) == 3 else (*args, None)
+    if opts:
+        OPTIONS.update(opts)
     results = [run(gait, v) for v in vs]
     falls = sum(r[0] for r in results)
     fwd = np.array([r[1] for r in results])
@@ -121,19 +124,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--ankle", action="store_true", help="design test: model with a sideways ankle servo per foot")
+    ap.add_argument("--rocking", action="store_true",
+                    help="count a step when the MIDDLE of the sole lifts (a foot tipped on its edge counts)")
     a = ap.parse_args()
+    OPTIONS.update(ankle=a.ankle, metric="centre_lift_cm" if a.rocking else "lift_cm")
+    print(f"model: {'with a sideways ankle servo per foot' if a.ankle else 'the robot as built'}; "
+          f"lift measured at {'the middle of the sole' if a.rocking else 'the whole sole'}", flush=True)
     rng = np.random.default_rng(a.seed)
     n1, v1, keep, n2, v2 = (120, 3, 10, 6, 6) if a.quick else (900, 3, 30, 20, 9)
     with mp.Pool() as pool:
         vs = variants(v1)
         print(f"stage 1: {n1} random gaits x {len(vs)} robot variants ...", flush=True)
-        res = sorted(pool.map(evaluate, [(g, vs) for g in random_gaits(n1, rng)]), key=lambda x: -x[0])
+        res = sorted(pool.map(evaluate, [(g, vs, dict(OPTIONS)) for g in random_gaits(n1, rng)]), key=lambda x: -x[0])
         show(res, 5)
         vs = variants(v2)
         print(f"\nstage 2: refining the best {keep} ({n2} variations each) on {len(vs)} robot variants ...", flush=True)
         cands = [g for _, g, _ in res[:keep]]
         cands += [perturb(g, rng, s) for g in cands for s in [0.08] * (n2 // 2) + [0.03] * (n2 - n2 // 2)]
-        res = sorted(pool.map(evaluate, [(g, vs) for g in cands]), key=lambda x: -x[0])
+        res = sorted(pool.map(evaluate, [(g, vs, dict(OPTIONS)) for g in cands]), key=lambda x: -x[0])
     print("\nbest gaits (robust over all robot variants):")
     show(res, 6)
 

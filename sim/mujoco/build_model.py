@@ -48,11 +48,15 @@ CAL = {
     "com_z": -0.02,       # m, ... (+ up). Together: 7.4 cm behind the hip pitch axis, 8.2 cm above
     "sole_radius": None,  # flat sole (domed soles, radius 4-14 cm, could not stand)
     "sole_inward": 0.0,   # m: if > 0, a flat sole that reaches this much further in under the body (design test)
+    "ankle": False,       # design test: a sideways (roll) ankle servo in each foot
     "kp": 3.0,            # N*m/rad, soft: the real servos give under load
     "friction": 0.35,     # foot-floor sliding friction (smooth floor: the robot shuffles)
 }
 SOLE_HALF_WIDTH = 0.03    # m, the sole is a 60 mm round pad
 SOLE_BOTTOM_Z = -0.0968   # m, lowest point of the sole in the calf frame
+ANKLE_HEIGHT = 0.03       # m, design test: ankle axis above the sole
+ANKLE_SERVO_MASS = 0.064  # kg, one more HTD-35H per foot
+FOOT_MASS = 0.03          # kg, sole part below the ankle
 
 
 @functools.lru_cache(maxsize=1)
@@ -164,6 +168,28 @@ def make_xml(battery_on, cal=None):
             geom.set("friction", friction)
             geom.set("condim", "4")
 
+    for j in root.iter("joint"):                          # the URDF's 1.5 N*m effort would cap the servos
+        if j.get("actuatorfrcrange"):
+            j.set("actuatorfrcrange", f"{-SERVO_TORQUE} {SERVO_TORQUE}")
+    if cal.get("ankle"):                                 # design test: roll ankle between calf and sole
+        for body in list(root.iter("body")):
+            name = body.get("name", "")
+            if not name.endswith("_calf_link"):
+                continue
+            side = name.split("_")[0]
+            za = SOLE_BOTTOM_Z + ANKLE_HEIGHT
+            foot = ET.SubElement(body, "body", name=f"{side}_foot", pos=f"0 0 {za:.4f}")
+            ET.SubElement(foot, "inertial", pos="0 0 -0.02", mass=f"{ANKLE_SERVO_MASS + FOOT_MASS:.3f}",
+                          diaginertia="4e-5 4e-5 4e-5")
+            ET.SubElement(foot, "joint", name=f"{side}_ankle_roll", axis="1 0 0", range="-0.6 0.6",
+                          damping="0.02", frictionloss="0.01", actuatorfrcrange=f"{-SERVO_TORQUE} {SERVO_TORQUE}")
+            for geom in list(body.findall("geom")):       # the sole moves into the foot
+                if geom.get("contype") != "0" and (geom.get("mesh") == "foot_collision" or "_sole" in geom.get("name", "")):
+                    body.remove(geom)
+                    pos = [float(v) for v in geom.get("pos", "0 0 0").split()]
+                    pos[2] -= za
+                    geom.set("pos", " ".join(f"{v:.5f}" for v in pos))
+                    foot.append(geom)
     act = ET.SubElement(root, "actuator")
     for j in root.iter("joint"):
         name = j.get("name")
