@@ -1,5 +1,5 @@
 """
-leg.py - controls ONE three-joint robot leg (hip, knee, ankle) built from
+leg.py - controls ONE three-joint robot leg (hip yaw, hip pitch, knee) built from
 HiWonder LX-16A servos, using the PyLX-16A library.
 
 This file has two jobs:
@@ -39,7 +39,7 @@ from pylx16a.lx16a import (
 # The USB port the BusLinker board shows up as.
 #   Mac:          run `ls /dev/cu.*`  -> e.g. "/dev/cu.usbserial-10"
 #   Raspberry Pi: run `ls /dev/ttyUSB*` -> usually "/dev/ttyUSB0"
-PORT = "/dev/cu.usbserial-10"
+PORT = "/dev/ttyUSB0"
 
 # One entry per joint, listed from the body down to the foot.
 #   id      : the servo's ID number (every servo on the bus needs a different one)
@@ -49,13 +49,22 @@ PORT = "/dev/cu.usbserial-10"
 #   lift    : extra degrees of bend while the foot swings forward (lifts the foot)
 # If a joint moves the wrong way, flip the sign of its swing or lift (e.g. 20 -> -20).
 JOINTS = {
-    "hip":   {"id": 1, "limits": (60, 180), "neutral": 120, "swing": 15, "lift": 0},
-    "knee":  {"id": 2, "limits": (80, 200), "neutral": 140, "swing": 0,  "lift": 20},
-    "ankle": {"id": 3, "limits": (60, 180), "neutral": 120, "swing": 0,  "lift": 0},
+    # Left leg. IDs checked on the robot 2026-12-14 (each servo moved and identified).
+    # knee = the calf servo. neutral = the zero pose (leg straight down, foot flat, pointing
+    # forward), read 2026-12-14; limits: +-60 deg hip_yaw; hip_pitch -52..+70 and knee -40..+52 (room for the -28/+28
+    # crouch + 8 swing + 3 lift + 12 balance correction).
+    # hip_yaw and knee: horns re-seated 2026-12-14, so their zero pose is the servo centre.
+    # Directions (checked 2026-12-14, same on both legs): +hip_pitch and +knee move the foot
+    # FORWARD; +hip_yaw moves the leg to the robot's LEFT. Gait from the PyBullet sim: the knee
+    # swings opposite the hip pitch so the calf stays vertical and the foot flat (no ankle).
+    # sway (walk.py only): side weight shift on the hip_yaw, so the swinging foot unloads.
+    "hip_yaw":   {"id": 6, "limits": (59.8, 179.8), "neutral": 119.8, "swing": 0,  "lift": 0, "sway": 3},
+    "hip_pitch": {"id": 3, "limits": (103.0, 225.0), "neutral": 155.0, "swing": 8,  "lift": 3},
+    "knee":      {"id": 2, "limits": (79.8, 171.8), "neutral": 119.8, "swing": -8, "lift": 0},
 }
 
 MAX_TEMP_C = 70        # stop if any servo gets this hot (degrees C); the library accepts 50-100
-MIN_VIN_MV = 6000      # stop if the battery drops below this (millivolts); 10500 suits a 3S LiPo
+MIN_VIN_MV = 10500      # stop if the battery drops below this (millivolts); 10500 suits a 3S LiPo
 MAX_RETRIES = 3        # how many times to retry a failed servo reading before giving up
 STEP_DT = 0.05         # seconds per loop: the leg gets a new position 20 times a second
 PHASE_STEP = 0.1       # how far through the step cycle each loop moves (bigger = faster steps)
@@ -84,7 +93,7 @@ def check_config():
 
 
 def joint_name(servo_id):
-    """Turn a servo ID into a readable label like 'servo 2 (knee)' for error messages,
+    """Turn a servo ID into a readable label like 'servo 3 (hip_pitch)' for error messages,
     so you know which cable to check."""
     for name, cfg in JOINTS.items():
         if cfg["id"] == servo_id:
