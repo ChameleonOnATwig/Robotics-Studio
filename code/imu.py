@@ -58,8 +58,10 @@ I2C_BUS = 1      # the Pi's header I2C bus (pins 3 and 5)
 # robot, and which points to the robot's LEFT. Use "x", "-x", "y", "-y".
 # If `python imu.py` shows pitch going NEGATIVE when you tip the robot forward, or the
 # pitch and roll swapped, change these two lines.
-FORWARD_AXIS = "x"
-LEFT_AXIS = "y"
+# 2026-12-14: checked on the robot (chip side up, screen = front): tilting forward reads on
+# the board's +Y, tilting to the robot's left on its -X.
+FORWARD_AXIS = "y"
+LEFT_AXIS = "-x"
 
 CALIBRATION_LOOPS = 6    # rounds of on-chip calibration, as in the library's DMP6 example
 # Accelerometer calibration makes the CURRENT position read as perfectly level (it assumes
@@ -452,6 +454,35 @@ def open_imu(simulate=False):
         print("[imu] warning: the robot seemed to move during gyro calibration. "
               "Keep it still at startup for best results.")
     return sensor
+
+
+def calibration_phase(sensor, tries=3, max_roll=15.0, pause=1.0):
+    """Run with the robot HOLDING its starting pose, before anything moves (walk.py and the
+    kneeling shuffle always do this). Recalibrates the gyro while the robot is still (retrying
+    if it moved), then checks the IMU looks sane: gravity about 1 g, and no large sideways tilt
+    (a displaced IMU read +25 deg of roll on 2026-12-14). Returns (ok, message, pitch, roll)."""
+    for attempt in range(1, tries + 1):
+        sensor.dev.calibrate_gyro(CALIBRATION_LOOPS)
+        if sensor.calibrate():
+            break
+        print(f"[imu] calibration {attempt}/{tries}: the robot moved, waiting and trying again")
+        time.sleep(pause)
+    else:
+        return False, f"the robot kept moving during IMU calibration ({tries} tries); hold it still", None, None
+    samples = []
+    for _ in range(25):
+        sensor.update()
+        samples.append((sensor.pitch, sensor.roll, math.sqrt(sum(v * v for v in sensor.accel))))
+        time.sleep(0.02)
+    pitch = sum(x[0] for x in samples) / len(samples)
+    roll = sum(x[1] for x in samples) / len(samples)
+    g = sum(x[2] for x in samples) / len(samples)
+    if not 0.85 <= g <= 1.15:
+        return False, f"IMU reads {g:.2f} g of gravity (should be about 1.0): recalibrate it with `python imu.py --zero`", pitch, roll
+    if abs(roll) > max_roll:
+        return False, (f"IMU reads {roll:+.1f} deg of roll in a symmetric pose: it has probably shifted in its "
+                       "mount; fix it, then recalibrate with `python imu.py --zero`"), pitch, roll
+    return True, f"IMU calibrated: pitch {pitch:+.1f}, roll {roll:+.1f}, gravity {g:.2f} g", pitch, roll
 
 
 def main():
